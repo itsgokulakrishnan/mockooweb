@@ -37,20 +37,25 @@ branch receives real writes. To verify a running app against Neon, run
 The test checks the dashboard, writes a unique draft, reads it through the
 direct connection, verifies updates and deletion, then cleans up that draft.
 
-## Browser-only development
+## Browser-only mode
 
 ```sh
 npm run dev:local
 ```
 
-Open http://127.0.0.1:5180/#/templates. This mode is available only in the
-Vite development server. It bypasses database initialization, cloud storage
-and authentication. Assets and outputs live in IndexedDB, with preferences in
-localStorage, scoped to the browser profile and origin. Keep the same host and
-port. Clearing site data removes these files. The libraries start empty.
-Photopea still requires network access. Upload a PSD, configure the embedded
-smart object, save the template, then upload artwork in Mockup Generator.
-Follow the [rendering guide](src/features/studio/README.md) for details.
+Open http://127.0.0.1:5180/#/templates. This mode bypasses database
+initialization, cloud storage and authentication. Assets and outputs live in
+IndexedDB, with preferences in localStorage, scoped to the browser profile and
+origin. Data does not sync across browsers or devices, and clearing site data
+removes it. The libraries start empty. Photopea still requires network access.
+Upload a PSD, configure the embedded smart object, save the template, then
+upload artwork in Mockup Generator. Follow the
+[rendering guide](src/features/studio/README.md) for details.
+
+The Vercel deployment uses this same browser-only mode via `vercel.json`; data
+remains local to each visitor's browser. To deploy a shared workspace instead,
+configure the authenticated Supabase backend described below, deploy the Node
+API on a server host, and proxy `/api/data/` to it on the same origin.
 
 To test in an isolated Chrome profile with database requests blocked, run
 `MOCKOO_TEST_URL=http://127.0.0.1:5180 MOCKOO_BROWSER_ONLY=1 MOCKOO_OAK=1 node tests/live/workflow.cjs`.
