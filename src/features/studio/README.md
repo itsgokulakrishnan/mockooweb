@@ -114,11 +114,11 @@ MOCKOO_OAK=1 node tests/live/workflow.cjs
 Install Chrome and run `npm ci`. Start a fresh test workspace for each case
 so a previous import cannot match the new artwork or template.
 
-    MOCKOO_DATA="$(mktemp -d)" npm run dev -- --port 5182 --strictPort
+    npm run dev:local
 
 In a second terminal, run the oak frame test.
 
-    MOCKOO_TEST_URL=http://127.0.0.1:5182 MOCKOO_OAK=1 node tests/live/workflow.cjs
+    MOCKOO_TEST_URL=http://127.0.0.1:5180 MOCKOO_BROWSER_ONLY=1 MOCKOO_OAK=1 node tests/live/workflow.cjs
 
 The input is a layered PSD built from the project's oak-room image. The test
 enables an initially hidden embedded smart object and uploads a landscape print.
@@ -126,7 +126,7 @@ It checks the wood rails, coverage at the print corners, grain, reflection,
 shadow, and changes outside the frame. The lossless PNG should preserve the
 room exactly. The JPEG check allows for compression.
 
-Restart with another empty directory and omit MOCKOO_OAK for the two-object
+Each run uses a fresh Chrome profile. Omit MOCKOO_OAK for the two-object
 perspective and lighting test. Both tests use the live Photopea iframe, decode
 the Studio and Generator previews, compare SHA-256 hashes with the downloaded
 PNG and JPEG, save a render and reopen the library. The terminal prints the

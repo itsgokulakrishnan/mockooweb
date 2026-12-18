@@ -1,3 +1,4 @@
+import {browserOnly} from '../../persistence/mode'
 import {account,hosted} from '../../persistence/supabase'
 export const routes=['sign-in','sign-up','forgot-password','reset-password','verify-email'] as const
 export type Page=typeof routes[number]
@@ -9,7 +10,7 @@ export interface Auth {
  submit(action:Action,fields:Record<string,string|boolean>,signal:AbortSignal):Promise<void>
 }
 export const unavailable='Authentication is not configured for this workspace. No request was sent.'
-const enabled=(import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_AUTH_API==='true'
+const enabled=!browserOnly&&(import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_AUTH_API==='true'
 async function request(path:string,signal:AbortSignal,fields?:Record<string,string|boolean>){
  if(!enabled)throw Error(unavailable)
  const response=await fetch('/api/auth/'+path,{

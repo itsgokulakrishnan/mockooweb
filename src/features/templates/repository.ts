@@ -1,8 +1,9 @@
+import {storageKey,browserOnly} from '../../persistence/mode'
 import {active} from '../../persistence/client'
 import {templates} from '../../persistence/assets'
 import { sampleTemplates } from './sampleData';
 import type { LibraryTemplate, StoredTemplate } from './types';
-const DB_NAME = 'mockoo-template-library';
+const DB_NAME = storageKey('mockoo-template-library');
 let database: Promise<IDBDatabase> | undefined;
 function db() {
  if (!database) database = new Promise<IDBDatabase>((resolve, reject) => {
@@ -39,7 +40,7 @@ export const legacy = {
   const tx = database.transaction(['templates','meta'], 'readwrite');
   const completion = done(tx);
   const initialized = await result(tx.objectStore('meta').get('initialized'));
-  if (!initialized) {
+  if (!browserOnly&&!initialized) {
    sampleTemplates.forEach(template => tx.objectStore('templates').put({template}));
    tx.objectStore('meta').put(true, 'initialized');
   }

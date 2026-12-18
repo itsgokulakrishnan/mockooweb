@@ -1,3 +1,4 @@
+import {browserOnly} from '../../persistence/mode'
 import {state as localStorage} from '../../persistence/state'
 export const providers = [
  {id:'shopify',name:'Shopify',category:'Commerce',description:'Import products and artwork, then publish approved mockups to product galleries.',options:['Import product artwork','Sync new products','Enable publishing after review']},
@@ -20,7 +21,7 @@ export interface Service {
 
 // Enable only when the same-origin authenticated connection service is deployed.
 // OAuth credentials and provider tokens never enter the preferences store.
-const deployed=(import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_INTEGRATIONS_API==='true'
+const deployed=!browserOnly&&(import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_INTEGRATIONS_API==='true'
 async function request(provider:Provider,signal:AbortSignal,body?:Request){
  const response=await fetch('/api/integrations/'+provider.id,{
   cache:'no-store',credentials:'same-origin',signal,redirect:'error',

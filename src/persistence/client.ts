@@ -1,5 +1,5 @@
 export type Change={table:string;id:string;data?:any;insert?:boolean}
-export type Workspace={id:string;role:string;user:string;email?:string;hosted:boolean;workspaces:{id:string;name:string}[]}
+export type Workspace={id:string;role:string;user:string;email?:string;hosted:boolean;remote?:boolean;workspaces:{id:string;name:string}[]}
 export let workspace:Workspace|undefined
 export const active=()=>!!workspace
 let getToken:()=>Promise<string>=async()=>''
@@ -11,7 +11,7 @@ export async function request(path:string,body:unknown={}){
  ...(workspace?{'X-Workspace':workspace.id}:{}),...(token?{Authorization:'Bearer '+token}:{})
  },body:binary?body:JSON.stringify(body)})
  if(path==='download'&&response.ok)return response.blob()
- if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Database service unavailable.')
+ if(!response.headers.get('content-type')?.includes('application/json'))throw Error('The workspace API returned HTTP '+response.status+' at /api/data/'+path+'. Start the app server or check the /api/data/ proxy.')
  const result=await response.json()
  if(!response.ok)throw Error(result.error||'Database operation failed.')
  return result

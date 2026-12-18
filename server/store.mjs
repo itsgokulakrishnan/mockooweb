@@ -17,13 +17,13 @@ export async function list(q,w,{table,id,offset=0,limit=200,search='',filters={}
  }[table]||"data->>'name',data->>'sku'"
  where+=" and strpos(lower(concat_ws(' ',"+fields+")),lower("+bind(search)+"))>0"
  }
- if(Object.keys(filters).length)where+=' and data @> '+bind(JSON.stringify(filters))+'::jsonb'
+ if(Object.keys(filters).length)where+=' and data @> '+bind(JSON.stringify(filters))+'::text::jsonb'
  const rows=await q('select '+(idsOnly?'id':'data')+' from '+table+' where '+where+ ' order by '+(newest?"data->>'createdAt'":"modified")+' desc,id limit ' +bind(Math.min(200,Math.max(1,limit)))+' offset '+bind(Math.max(0,offset)),args)
  return rows.map(r=>idsOnly?r.id:r.data)
 }
 async function put(q,w,t,id,data){
  if(typeof id!=='string'||!id.length||id.length>2048)throw Error('Invalid record id')
- await q('insert into '+t+'(workspace_id,id,data) values($1,$2,$3::jsonb) on conflict(workspace_id,id) do update set data=excluded.data,modified=clock_timestamp(),deleted=false',[w,id,JSON.stringify(data)])
+ await q('insert into '+t+'(workspace_id,id,data) values($1,$2,$3::text::jsonb) on conflict(workspace_id,id) do update set data=excluded.data,modified=clock_timestamp(),deleted=false',[w,id,JSON.stringify(data)])
 }
 export async function write(q,w,role,changes){
  if(role==='viewer')throw Error('Read-only workspace')
@@ -60,7 +60,7 @@ export async function write(q,w,role,changes){
  if(t==='templates'||t==='artworks'){
  const revision=t==='artworks'?data.hash:data.updatedAt
  const versionId=JSON.stringify([t,id,revision])
- await q('insert into versions(workspace_id,id,data) values($1,$2,$3::jsonb) on conflict do nothing',[w,versionId,JSON.stringify({...data,revision,table:t})])
+ await q('insert into versions(workspace_id,id,data) values($1,$2,$3::text::jsonb) on conflict do nothing',[w,versionId,JSON.stringify({...data,revision,table:t})])
  }
  if(t==='projects'){
  await q('delete from asset_links where workspace_id=$1 and project_id=$2',[w,id])

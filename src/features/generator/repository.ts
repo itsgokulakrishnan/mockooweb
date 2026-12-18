@@ -1,8 +1,9 @@
+import {storageKey} from '../../persistence/mode'
 import {active} from '../../persistence/client'
 import {generated} from '../../persistence/outputs'
 import type { GeneratedMockup, GeneratorDraft, Project } from './model';
 let dbPromise:Promise<IDBDatabase>|undefined;
-function db(){return dbPromise??=new Promise((resolve,reject)=>{const r=indexedDB.open('mockoo-generated-assets',1);r.onupgradeneeded=()=>{r.result.createObjectStore('outputs',{keyPath:'id'});r.result.createObjectStore('projects',{keyPath:'id'});r.result.createObjectStore('drafts',{keyPath:'id'})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>{dbPromise=undefined;reject(new Error('Generated asset storage could not be opened.'))}})}
+function db(){return dbPromise??=new Promise((resolve,reject)=>{const r=indexedDB.open(storageKey('mockoo-generated-assets'),1);r.onupgradeneeded=()=>{r.result.createObjectStore('outputs',{keyPath:'id'});r.result.createObjectStore('projects',{keyPath:'id'});r.result.createObjectStore('drafts',{keyPath:'id'})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>{dbPromise=undefined;reject(new Error('Generated asset storage could not be opened.'))}})}
 function result<T>(r:IDBRequest<T>){return new Promise<T>((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function done(tx:IDBTransaction){const p=new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(new Error('Could not save generated assets. Check available browser storage.'))});void p.catch(()=>{});return p}
 export const legacy={

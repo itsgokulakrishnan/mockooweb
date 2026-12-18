@@ -3,7 +3,59 @@
 Mockoo manages artwork, PSD templates, mockup projects and render outputs.
 The React client uses a same-origin Node API backed by PostgreSQL and private files.
 
-## Local development
+## Neon Postgres
+
+Use Node 22.18 or later. The linked Neon project uses Postgres only. Keep
+`.neon` and the pulled env file private. From a fresh checkout run the following
+after signing in to the Neon CLI and linking the intended project and branch.
+
+```sh
+npm ci
+npx neon@latest deploy
+npm run build
+npm start
+```
+
+Open http://127.0.0.1:3100. The Node process serves both the built frontend and
+`/api/data/`. The server reads `.env.local` or `.env` and keeps database credentials
+out of the client. Use a single env file to avoid conflicting settings.
+The existing Postgres.js driver uses `DATABASE_URL` for pooled queries and
+`DATABASE_URL_UNPOOLED` for transactional migrations. Migration history is kept
+in `public.mockoo_migrations`. The first workspace request applies any pending SQL
+in `supabase/migrations/`. There is no Supabase dependency for Neon Postgres.
+
+With Postgres alone the application is restricted to loopback. Each installation
+has one owner, identified by `.mockoo/installation-id`. Keep that file and the
+workspace file directories together across restarts. Uploaded PSDs, artworks
+and renders stay on disk. Only metadata and file references go to Neon.
+Avoid exposing the single-user server through a public proxy. Public multi-user
+hosting requires authentication and durable file storage.
+
+For development with a configured database use `npm run dev`. The linked
+branch receives real writes. To verify a running app against Neon, run
+`node --env-file=.env.local tests/live/neon.mjs` with Chrome installed.
+The test checks the dashboard, writes a unique draft, reads it through the
+direct connection, verifies updates and deletion, then cleans up that draft.
+
+## Browser-only development
+
+```sh
+npm run dev:local
+```
+
+Open http://127.0.0.1:5180/#/templates. This mode is available only in the
+Vite development server. It bypasses database initialization, cloud storage
+and authentication. Assets and outputs live in IndexedDB, with preferences in
+localStorage, scoped to the browser profile and origin. Keep the same host and
+port. Clearing site data removes these files. The libraries start empty.
+Photopea still requires network access. Upload a PSD, configure the embedded
+smart object, save the template, then upload artwork in Mockup Generator.
+Follow the [rendering guide](src/features/studio/README.md) for details.
+
+To test in an isolated Chrome profile with database requests blocked, run
+`MOCKOO_TEST_URL=http://127.0.0.1:5180 MOCKOO_BROWSER_ONLY=1 MOCKOO_OAK=1 node tests/live/workflow.cjs`.
+
+## Embedded PostgreSQL development
 
 Use Node 22.18 or later and run the following commands from the repository root.
 
@@ -12,7 +64,7 @@ npm ci
 npm run dev
 ```
 
-Open the loopback URL printed by Vite. With Supabase variables unset, Vite
+Open the loopback URL printed by Vite. With database and Supabase variables unset, Vite
 runs a single-user API with embedded PostgreSQL (PGlite). Every browser on
 the same computer accessing this server shares one development owner.
 Keep it on loopback. Run only one process per data directory.
@@ -48,9 +100,9 @@ A fresh library starts empty. Samples are optional during onboarding.
    Enable Google in Supabase Auth to use Google sign-in.
 4. Run `npm run build` and serve `dist/` over HTTPS. Start the API with
    `npm start` using runtime environment variables. It listens on loopback
-   port 3001 by default. Proxy `/api/data/` to it on the same host, preserving
+   port 3100 by default. Proxy `/api/data/` to it on the same host, preserving
    the Host, Origin and Authorization headers and the complete request path.
-   Allow enough proxy body size for uploads. Vite preview alone serves static files.
+   Allow enough proxy body size for uploads. Both Vite servers also mount the API for local testing.
 5. The API runs SQL files in `supabase/migrations/` on first authenticated
    access, tracking applied filenames in `public.mockoo_migrations`.
    Use this runner exclusively. The connection role needs schema and role
@@ -96,7 +148,8 @@ The database test uses a temporary PostgreSQL directory and checks role
 policies, cross-workspace isolation, relational integrity, rollback, search,
 pagination, file retrieval and reopening the database. For Chrome tests,
 install Chrome and use a
-separate empty data directory. These tests create real records.
+separate empty data directory in a checkout without remote database variables.
+A temporary data directory alone does not override a configured Neon URL. These tests create real records.
 
 ```sh
 MOCKOO_DATA="$(mktemp -d)" npm run dev -- --port 5182 --strictPort

@@ -1,8 +1,9 @@
+import {browserOnly} from './mode'
 import type {Auth} from '../features/auth/service'
 const env=(import.meta as ImportMeta & {env?:Record<string,string>}).env
 const url=env?.VITE_SUPABASE_URL
 const key=env?.VITE_SUPABASE_PUBLISHABLE_KEY
-export const hosted=Boolean(url&&key)
+export const hosted=!browserOnly&&Boolean(url&&key)
 async function create(){
  const {createClient}=await import('@supabase/supabase-js')
  const storage={

@@ -1,3 +1,4 @@
+import {browserOnly} from './mode'
 import {useContext,useEffect,useState,type ReactNode} from 'react'
 import {WorkspaceUser} from '../features/auth/Access'
 import {init} from './client'
@@ -9,6 +10,7 @@ function start(user:string){
  if(boot&&who===user)return boot
  who=user
  return boot=(async()=>{
+ if(browserOnly)return
  await flushed()
  const db=await init(token)
  if(user!==(db.hosted?'account:'+db.user:'local'))throw Error('Workspace identity mismatch.')

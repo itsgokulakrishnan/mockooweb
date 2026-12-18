@@ -24,6 +24,11 @@ async function verify(path){
  console.log(dir)
  const browser=await chromium.launch({channel:'chrome',headless:true})
  const page=await browser.newPage({viewport:{width:1500,height:1000}})
+ const apiRequests=[]
+ if(process.env.MOCKOO_BROWSER_ONLY)await page.route('**/api/data/**',route=>{
+ apiRequests.push(route.request().url())
+ return route.abort()
+ })
  page.on('pageerror',e=>console.log(e.message.slice(0,150)))
  page.setDefaultTimeout(10000)
  const button=name=>page.getByRole('button',{name,exact:true}).first()
@@ -82,6 +87,10 @@ async function verify(path){
  await page.reload()
  await page.locator('.gm-grid article img').first().waitFor()
  console.log('Saved output and reloaded library verified')
+ if(process.env.MOCKOO_BROWSER_ONLY){
+ assert.deepEqual(apiRequests,[])
+ console.log('Browser-only workflow: 0 database API requests')
+ }
  }
  }catch(e){console.log((await page.locator('body').innerText()).slice(-1200));throw e}
  finally{await browser.close()}

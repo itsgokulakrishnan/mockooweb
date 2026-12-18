@@ -1,17 +1,29 @@
+import {randomUUID} from 'node:crypto'
+import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {connect} from './db.mjs'
 import {list,write,file,overview} from './store.mjs'
 const local='00000000-0000-4000-8000-000000000001'
+// Without an identity provider, keep each loopback installation separate.
+async function installation(dir){
+ await mkdir(dir,{recursive:true,mode:0o700})
+ const path=resolve(dir,'installation-id')
+ try{await writeFile(path,randomUUID(),{flag:'wx',mode:0o600})}
+ catch(error){if(error.code!=='EEXIST')throw error}
+ return (await readFile(path,'utf8')).trim()
+}
 export function api(env,dev=false){
  const dir=resolve(env.MOCKOO_DATA||'.mockoo')
  const hosted=!!env.SUPABASE_URL
  let pending
  async function init(){
- if(!dev&&!hosted)throw Error('Configure Supabase for production')
+ if(!dev&&!env.DATABASE_URL)throw Error('Configure DATABASE_URL before starting the server.')
+ if(env.NEON_BRANCH_ID&&(!env.DATABASE_URL||!env.DATABASE_URL_UNPOOLED))throw Error('Incomplete Neon connection settings. Run neon env pull.')
  if(hosted&&(!env.DATABASE_URL||!env.SUPABASE_SERVICE_ROLE_KEY))throw Error('Incomplete Supabase configuration')
  const cloud=hosted?(await import('@supabase/supabase-js')).createClient(env.SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}}):null
- const db=await connect({url:hosted?env.DATABASE_URL:null,dir})
- return {cloud,db}
+ const actor=!hosted&&env.DATABASE_URL?await installation(dir):local
+ const db=await connect({url:env.DATABASE_URL,directUrl:env.DATABASE_URL_UNPOOLED,dir})
+ return {cloud,db,actor}
  }
  async function middleware(req,res,next){
  if(!req.url.startsWith('/api/data/'))return next()
@@ -22,8 +34,12 @@ export function api(env,dev=false){
  const path=req.url.slice(10)
  if(!hosted&&(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||!/^((127\.0\.0\.1|localhost)(:\d+)?)$/.test(req.headers.host)))throw Error('Local access only')
  if(req.method!=='POST'||req.headers['x-mockoo-request']!=='database'||(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host))throw Error('Invalid request origin')
- const {cloud,db}=await(pending??=init())
- let user=local,email
+ const {cloud,db,actor}=await(pending??=init().catch(error=>{
+ pending=undefined
+ console.error('Workspace initialization failed',error.code||'configuration',error.message.replace(/postgres(?:ql)?:\/\/\S+/g,'[redacted]'))
+ throw Error('Could not initialize workspace storage. Check database configuration and server logs.')
+ }))
+ let user=actor,email
  if(cloud){
  const token=req.headers.authorization?.replace(/^Bearer /,'')
  if(!token)throw Error('Sign in required')
@@ -38,7 +54,7 @@ export function api(env,dev=false){
  if(path==='download'&&!body.id)throw Error('Missing file reference')
  const response=await db.run(user,req.headers['x-workspace'],async(q,w,role)=>{
  switch(path){
- case 'init':return {id:w,role,user,email,hosted,workspaces:await q('select id,name from workspaces')}
+ case 'init':return {id:w,role,user,email,hosted,remote:!!env.DATABASE_URL,workspaces:await q('select id,name from workspaces')}
  case 'overview':return overview(q,w,body)
  case 'list':return list(q,w,body)
  case 'write':await write(q,w,role,body.changes);return {ok:true}

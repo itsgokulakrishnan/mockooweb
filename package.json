@@ -6,13 +6,16 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --host 0.0.0.0",
+    "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:db": "node --test tests/database.test.mjs",
-    "start": "node server/start.mjs"
+    "start": "node --env-file-if-exists=.env.local --env-file-if-exists=.env server/start.mjs",
+    "dev:local": "vite --mode browser --host 127.0.0.1 --port 5180 --strictPort"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@neon/config": "^1.18.0",
+    "@neon/env": "^2.1.29",
     "@supabase/supabase-js": "^2.120.1",
     "@vitejs/plugin-react": "latest",
     "lucide-react": "^0.468.0",

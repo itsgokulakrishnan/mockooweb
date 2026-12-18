@@ -12,7 +12,7 @@ async function readDatabase(name:string,stores:string[]){
  })))}finally{db.close()}
 }
 export async function migrate(){
- if(workspace?.hosted||!indexedDB.databases)return
+ if(workspace?.remote||workspace?.hosted||!indexedDB.databases)return
  const marker='legacy-import'
  if(await one('drafts',marker))return
  const dbs=(await indexedDB.databases()).map(d=>d.name)

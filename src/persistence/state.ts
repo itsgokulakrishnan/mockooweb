@@ -1,3 +1,4 @@
+import {browserOnly,storageKey} from './mode'
 import {workspace,change,write,rows,type Change} from './client'
 const values=new Map<string,string>()
 let queue=Promise.resolve()
@@ -48,23 +49,25 @@ function persist(key:string,raw:string|null){
  }).finally(()=>{outstanding--})
 }
 export const state=new Proxy({
- getItem(key:string){return workspace?values.get(key)??null:localStorage.getItem(key)},
+ getItem(key:string){return workspace?values.get(key)??null:localStorage.getItem(storageKey(key))},
  setItem(key:string,raw:string){
- if(!workspace)return localStorage.setItem(key,raw)
+ if(!workspace)return localStorage.setItem(storageKey(key),raw)
  if(values.get(key)===raw)return
  persist(key,raw);values.set(key,raw)
  },
  removeItem(key:string){
- if(!workspace)return localStorage.removeItem(key)
+ if(!workspace)return localStorage.removeItem(storageKey(key))
  persist(key,null);values.delete(key)
  }
-},{ownKeys(){return workspace?[...values.keys()]:Object.keys(localStorage)},getOwnPropertyDescriptor(){return {configurable:true,enumerable:true}}})
+},{ownKeys(){return workspace?[...values.keys()]:browserOnly?Object.keys(localStorage).filter(key=>key.startsWith(storageKey(''))).map(key=>key.slice(storageKey('').length)):Object.keys(localStorage)},getOwnPropertyDescriptor(){return {configurable:true,enumerable:true}}})
 export async function hydrate(){
  values.clear()
- for(const table of ['preferences','user_preferences','integrations']){
- for(const row of await rows<{key:string;value:unknown}>(table))values.set(row.key,typeof row.value==='string'?row.value:JSON.stringify(row.value))
- }
- const stores=await rows<{id:string;productIds?:string[]}>('stores')
+ const loadSettings=(table:string)=>rows<{key:string;value:unknown}>(table)
+ const [shared,personal,integrations,stores]=await Promise.all([
+ loadSettings('preferences'),loadSettings('user_preferences'),loadSettings('integrations'),
+ rows<{id:string;productIds?:string[]}>('stores')
+ ])
+ for(const row of [...shared,...personal,...integrations])values.set(row.key,typeof row.value==='string'?row.value:JSON.stringify(row.value))
  if(stores.length){
  const products=await rows<{id:string;storeDomain:string;productId:string}>('products')
  const index=new Map(products.map(({id,...p})=>[id,p]))
