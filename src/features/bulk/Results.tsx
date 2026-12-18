@@ -1,28 +1,36 @@
+import {generatorRepository as repo} from '../generator/repository'
 import {useState} from 'react'
 import {buildZip,downloadBlob} from '../generator/zip'
 import {shopifyMockupPublisher as shop,validatePublish} from '../generator/publishing'
 import type {GeneratedMockup} from '../generator/model'
 import {OutputImage} from '../generator/OutputPanel'
 import {outputPath} from './model'
-export default function Results({outputs,disabled}:{outputs:GeneratedMockup[],disabled:boolean}){
+export default function Results({outputs,disabled,onSync}:{onSync?:()=>void;outputs:GeneratedMockup[],disabled:boolean}){
  const [product,group]=useState(false),[msg,note]=useState(''),[busy,set]=useState(false)
+ const [order,reorder]=useState(outputs.map(o=>o.id)),[placement,place]=useState<'append'|'prepend'>('append')
+ function shift(id:string,n:number){const next=[...order],i=next.indexOf(id);next.splice(i,1);next.splice(n,0,id);reorder(next)}
  const products=new Map<string,GeneratedMockup[]>()
- for(const o of outputs)if(o.product&&!o.sampleProduct){const id=JSON.stringify([o.product.storeDomain,o.product.productId]);products.set(id,[...products.get(id)||[],o])}
+ for(const o of [...outputs].sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id)))if(o.product&&!o.sampleProduct){const id=JSON.stringify([o.product.storeDomain,o.product.productId]);products.set(id,[...products.get(id)||[],o])}
  async function zip(){set(true);try{downloadBlob(await buildZip(outputs.map(o=>({name:outputPath(o,product?'product':'artwork'),blob:o.blob})),true),'mockups.zip')}catch(e){note(String(e))}finally{set(false)}}
  async function publish(list:GeneratedMockup[]){
  if(validatePublish(list,true)||!shop.connected)return
  const product=list[0].product!,key='publish-'+JSON.stringify(list.map(o=>o.id).sort())
+ let attempted=false
+ const ids=list.map(o=>o.id)
  set(true)
  try{if(localStorage.getItem(key))throw Error('Already submitted. Check Shopify before submitting again.')
  localStorage.setItem(key,'pending')
- const r=await shop.publish({product,placement:'append',images:list.map((o,i)=>({outputId:o.id,filename:o.filename,blob:o.blob,altText:o.artworkName,position:i+1}))},new AbortController().signal)
- if(r.productId!==product.productId||r.storeDomain!==product.storeDomain||r.mediaIds.length!==list.length||r.mediaIds.some(id=>!id))throw Error('Incomplete receipt. Check Shopify.')
+ attempted=true
+ const r=await shop.publish({product,placement,images:list.map((o,i)=>({outputId:o.id,filename:o.filename,blob:o.blob,altText:o.artworkName,position:i+1}))},new AbortController().signal)
+ if(r.productId!==product.productId||r.storeDomain!==product.storeDomain||r.mediaIds.length!==list.length||r.mediaIds.some(id=>!id)||new Set(r.mediaIds).size!==ids.length)throw Error('Incomplete receipt. Check Shopify.')
+ await repo.editOutputs(ids,o=>({...o,sync:'Published',mediaId:r.mediaIds[ids.indexOf(o.id)]}))
+ attempted=false
  localStorage.setItem(key,JSON.stringify(r));note('Published to '+product.name)
- }catch(e){note(String(e))}finally{set(false)}
+ }catch(e){if(attempted)await repo.editOutputs(ids,o=>({...o,sync:'Sync Failed'})).catch(()=>{});note(String(e))}finally{set(false);onSync?.()}
  }
- return <fieldset disabled={disabled||busy}><div className="br"><h2>Outputs</h2><select aria-label="ZIP folders" onChange={e=>group(e.target.value==='Product')}><option>Artwork</option><option>Product</option></select><button className="button secondary" disabled={!outputs.length} onClick={zip}>Download all as ZIP</button></div>
- <p role="status">{msg}</p>
+ return <fieldset disabled={disabled||busy}>{!onSync&&<><div className="br"><h2>Outputs</h2><select aria-label="ZIP folders" onChange={e=>group(e.target.value==='Product')}><option>Artwork</option><option>Product</option></select><button className="button secondary" disabled={!outputs.length} onClick={zip}>Download all as ZIP</button></div>
+
  {outputs.map(o=><button key={o.id} onClick={()=>downloadBlob(o.blob,o.filename)}>{o.filename}</button>)}
- <p>Shopify · {shop.connected?'Review linked products before publishing':'Publishing disconnected'} · {products.size} linked products</p>
- {[...products].map(([id,list])=><details key={id}><summary>{list[0].product!.name} · {id}</summary>{list.map(o=><div key={o.id}><OutputImage output={o}/>{o.filename}</div>)}<form onSubmit={e=>{e.preventDefault();void publish(list)}}><label><input required type="checkbox"/> I reviewed these images in the displayed order</label><button disabled={!shop.connected}>Publish to Shopify</button></form></details>)}</fieldset>
+ </>}<p role="status">{msg}</p><select aria-label="Gallery placement" value={placement} onChange={e=>place(e.target.value==='append'?'append':'prepend')}><option value="append">After existing images</option><option value="prepend">Before existing images</option></select><p>Shopify · {shop.connected?'Review linked products before publishing':'Publishing disconnected'} · {products.size} linked products</p>
+ {[...products].map(([id,list])=><details key={id} open={!!onSync}><summary>{list[0].product!.name} · {id}</summary>{list.map((o,i)=><div className="br" key={o.id}><OutputImage output={o}/>{i+1}. {o.filename}<button disabled={!i} onClick={()=>shift(o.id,order.indexOf(list[i-1].id))}>Move up</button><button disabled={i===list.length-1} onClick={()=>shift(o.id,order.indexOf(list[i+1].id))}>Move down</button></div>)}<form key={placement+order.join() } onSubmit={e=>{e.preventDefault();void publish(list)}}><label><input required type="checkbox"/> I reviewed these images in the displayed order</label><button disabled={!shop.connected}>Publish to Shopify</button></form></details>)}</fieldset>
 }

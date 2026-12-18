@@ -5,6 +5,13 @@ function result<T>(r:IDBRequest<T>){return new Promise<T>((resolve,reject)=>{r.o
 function done(tx:IDBTransaction){const p=new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(new Error('Could not save generated assets. Check available browser storage.'))});void p.catch(()=>{});return p}
 export const generatorRepository={
  async load(draftId='current'){const tx=(await db()).transaction(['drafts','outputs','projects']);const [draft,outputs,projects]=await Promise.all([result<GeneratorDraft|undefined>(tx.objectStore('drafts').get(draftId)),result<GeneratedMockup[]>(tx.objectStore('outputs').getAll()),result<Project[]>(tx.objectStore('projects').getAll())]);return {draft,outputs,projects}},
+ async editOutputs(ids:string[],edit:(output:GeneratedMockup)=>GeneratedMockup|null){
+  const tx=(await db()).transaction(['outputs','drafts'],'readwrite'),completion=done(tx),store=tx.objectStore('outputs')
+  const rows=await Promise.all(ids.map(id=>result<GeneratedMockup|undefined>(store.get(id))))
+  const changes=rows.map(row=>row&&edit(row))
+  changes.forEach((row,i)=>{if(row===null){store.delete(ids[i]);tx.objectStore('drafts').delete('regen-'+ids[i])}else if(row)store.put(row)})
+  await completion
+ },
  async changeProject(project:Project,action:'save'|'delete'|'duplicate',source?:string){
   const tx=(await db()).transaction(['projects','outputs','drafts'],'readwrite'),completion=done(tx)
   const projects=tx.objectStore('projects'),outputs=tx.objectStore('outputs')
@@ -16,7 +23,7 @@ export const generatorRepository={
   }else projects.put(project)
   if(action!=='save'){
    const files=await result<GeneratedMockup[]>(outputs.getAll())
-   for(const o of files)if(o.projectId===(source||project.id))outputs.put(action==='delete'?{...o,projectId:null}:{...o,id:crypto.randomUUID(),projectId:project.id,bulkKey:undefined})
+   for(const o of files)if(o.projectId===(source||project.id))outputs.put(action==='delete'?{...o,projectId:null}:{...o,id:crypto.randomUUID(),projectId:project.id,bulkKey:undefined,sync:undefined,mediaId:undefined,review:undefined})
   }
   await completion
  },

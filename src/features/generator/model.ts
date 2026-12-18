@@ -10,6 +10,8 @@ export interface Project {
  links?:{store:string;kind:'product'|'collection';id:string}[];
  id:string;name:string;createdAt:string}
 export interface GeneratedMockup {
+ review?:'Approved'|'Needs changes'|'In review'; sync?:'Published'|'Sync Failed'; mediaId?:string;
+
  id:string;batchId:string;bulkKey?:string;collectionIds?:string[];artworkId:string;artworkHash:string;artworkName:string;templateId:string;templateName:string;
  templateRevision:string;config:StudioConfig;blob:Blob;filename:string;width:number;height:number;format:ExportSettings['format'];
  createdAt:string;projectId:string|null;product?:Artwork['product'];sampleProduct:boolean;warnings:string[];
