@@ -4,10 +4,12 @@ import type { RenderProgress } from '../studio/renderer';
 // Browser executor. A server worker adapter must supply durable leases and cancellation
 // acknowledgements before jobs can safely run outside this browser session.
 export interface BatchControl {pause:boolean;controller:AbortController}
-export async function runBatch(jobs:BulkJob[],control:BatchControl,render:(job:BulkJob,progress:(p:RenderProgress)=>void,signal:AbortSignal)=>Promise<GeneratedMockup>,commit:(job:BulkJob,output:GeneratedMockup)=>Promise<void>,update:(jobs:BulkJob[])=>void){
+export async function runBatch(jobs:BulkJob[],control:BatchControl,render:(job:BulkJob,progress:(p:RenderProgress)=>void,signal:AbortSignal)=>Promise<GeneratedMockup>,commit:(job:BulkJob,output:GeneratedMockup)=>Promise<void>,update:(jobs:BulkJob[])=>void,limit=1){
  const current=jobs.map(j=>({...j}));
  const emit=()=>update(current.map(j=>({...j})));
- for(const job of current){
+ const queue=current.values()
+ async function worker(){
+ for(const job of queue){
   if(control.controller.signal.aborted||control.pause)break;
   if(job.status!=='pending')continue;
   job.status='processing';job.stage='Opening PSD';job.percent=null;delete job.error;emit();
@@ -25,6 +27,8 @@ export async function runBatch(jobs:BulkJob[],control:BatchControl,render:(job:B
   finally{clearTimeout(timer);local.signal.removeEventListener('abort',rejectOnAbort);control.controller.signal.removeEventListener('abort',abort)}
   emit();
  }
+ }
+ await Promise.all(Array.from({length:Math.max(1,Math.min(4,limit))},worker))
  if(control.controller.signal.aborted){current.forEach(j=>{if(j.status==='pending'){j.status='cancelled';j.stage='Cancelled'}});emit()}
  return {jobs:current,status:control.controller.signal.aborted?'cancelled' as const:control.pause&&current.some(j=>j.status==='pending')?'paused' as const:'finished' as const};
 }

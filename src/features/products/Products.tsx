@@ -1,3 +1,4 @@
+import {read as preferences} from '../settings/preferences'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,RefreshCw,Layers,Play,ShoppingBag,Search} from 'lucide-react'
 import type {ShopifyArtworkSyncEvent} from '../artworks/shopify'
@@ -15,7 +16,7 @@ import './products.css'
 
 const storage='mockoo.catalog.v1'
 const tabs=['Overview','Source Artwork','Assigned Templates','Generated Mockups','Activity']
-const format=(date?:string)=>date?new Date(date).toLocaleString():'Never'
+const format=(date?:string)=>date?new Date(date).toLocaleString(undefined,{timeZone:preferences().timezone}):'Never'
 async function fetchData(connector:StoreConnector){
  const [assets,templates,generated,stores]=await Promise.all([ar.list(),tr.list(),repo.load(),connector.stores()])
  return {...assets,templates,outputs:generated.outputs,stores}
@@ -28,7 +29,7 @@ export default function Products({id,search,dirty,connector=disconnected}:{id:st
  const [batch,launch]=useState<{key:string;assignments:Record<string,string[]>}>()
  const dialog=useRef<HTMLDialogElement>(null),controller=useRef<AbortController|null>(null)
  async function refresh(){try{setData(await fetchData(connector))}catch(e){fail(String(e))}}
- useEffect(()=>{try{set(JSON.parse(localStorage.getItem(storage)||'{}'));store(id?decodeURIComponent(id.split('~')[0]):sessionStorage.getItem('shop-domain')||'');void refresh()}catch(e){fail(String(e))}return()=>{controller.current?.abort();dirty(false)}},[])
+ useEffect(()=>{try{set(JSON.parse(localStorage.getItem(storage)||'{}'));store(id?decodeURIComponent(id.split('~')[0]):sessionStorage.getItem('shop-domain')||preferences().store);void refresh()}catch(e){fail(String(e))}return()=>{controller.current?.abort();dirty(false)}},[])
  useEffect(()=>{if(assigning)dialog.current?.showModal();else dialog.current?.close()},[assigning])
  const active=domain||data?.stores[0]||''
  const pending=useRef(new Map<string,ShopifyArtworkSyncEvent>())

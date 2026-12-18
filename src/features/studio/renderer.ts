@@ -2,7 +2,7 @@ import type { StudioConfig, StudioDocument } from './model';
 export type RenderProgress={stage:'opening'|'detecting'|'replacing'|'exporting';percent:number|null};
 export type RenderResult={image:Blob;mimeType:string;configFingerprint:string;warnings:string[]};
 export interface PsdRenderer {
- readonly connected:boolean;
+ readonly connected:boolean;readonly capacity?:number;
  inspect(source:Blob,signal:AbortSignal):Promise<StudioDocument>;
  render(request:{source:Blob;config:StudioConfig;preserveOriginalDocument:true},onProgress:(progress:RenderProgress)=>void,signal:AbortSignal):Promise<RenderResult>;
 }

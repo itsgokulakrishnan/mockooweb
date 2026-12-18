@@ -1,3 +1,4 @@
+import {read as preferences} from '../settings/preferences'
 import {useEffect,useState,useRef} from 'react'
 import {Folder,Plus,LayoutGrid,List,Download,Layers,Sparkles,Search,ArrowLeft} from 'lucide-react'
 import {generatorRepository as repo} from '../generator/repository'
@@ -22,7 +23,7 @@ async function load(){
 }
 type Data=Awaited<ReturnType<typeof load>>
 const tabs=['Overview','Artworks','Templates','Generated Mockups','Activity']
-const date=(at:string)=>new Date(at).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})
+const date=(at:string)=>new Date(at).toLocaleDateString(undefined,{timeZone:preferences().timezone,month:'short',day:'numeric',year:'numeric'})
 function contents(p:Project,data:Data){
  const outputs=data.outputs.filter(o=>o.projectId===p.id)
  const arts=data.artworks.filter(a=>p.artworkIds?.includes(a.id)||outputs.some(o=>o.artworkId===a.id))
@@ -124,8 +125,8 @@ export default function Projects({id,notice,dirty,search}:{id:string;notice:(s:s
  <section className="pc-info">{cover({arts,scenes,outputs,modified})}<div><h2>Project assets</h2><p>{arts.length} artworks · {scenes.length} templates · {outputs.length} generated mockups</p><div className="br">{manage('artworks')}{manage('templates')}</div>
  <h2>Generation progress</h2>{!!individual.length&&<p>Individual · {individual.filter(j=>j.status==='complete').length} of {individual.length} rendered · {individual.filter(j=>j.status==='failed').length} failed</p>}<p>{jobs.length?batch?.status+' · '+jobs.filter(j=>j.status==='complete').length+' of '+jobs.length+' completed · '+jobs.filter(j=>j.status==='failed').length+' failed':'No batch jobs yet'}</p>
  {!!jobs.length&&<progress max={jobs.length} value={jobs.filter(j=>j.status==='complete').length}/>}</div></section>
- <section><div className="br"><h2>Export defaults</h2><button onClick={()=>{configure(p.settings||defaultExport);ask('Export settings')}}>Edit settings</button></div>
- <p>{(p.settings||defaultExport).format} · {p.settings?.size==='custom'?p.settings.width+' × '+p.settings.height:'Original resolution'} · {(p.settings||defaultExport).pattern}</p></section>
+ <section><div className="br"><h2>Export defaults</h2><button onClick={()=>{configure(p.settings||preferences().output);ask('Export settings')}}>Edit settings</button></div>
+ <p>{(p.settings||preferences().output).format} · {p.settings?.size==='custom'?p.settings.width+' × '+p.settings.height:'Original resolution'} · {(p.settings||preferences().output).pattern}</p></section>
  <section><div className="br"><h2>Shopify</h2><button onClick={()=>ask('Link Shopify')}>Link product or collection</button></div><p>Local references only. Product links enable review for matching outputs.</p>
  {p.links?.map((l,i)=><div className="br" key={i}><span>{l.store} · {l.kind} {l.id}</span><button onClick={()=>run(()=>save({links:p.links?.filter(x=>x!==l)},'Unlinked '+l.id))}>Unlink</button></div>)}</section>
  <section className="br"><h2>Manage project</h2><button onClick={()=>ask('Rename')}>Rename</button><button onClick={()=>ask('Duplicate')}>Duplicate</button><button onClick={()=>run(()=>save({archived:!p.archived},p.archived?'Restored':'Archived'))}>{p.archived?'Restore':'Archive'}</button><button onClick={()=>ask('Delete')}>Delete</button></section></>}

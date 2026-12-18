@@ -1,3 +1,4 @@
+import {read as preferences} from '../settings/preferences'
 import {useEffect,useRef,useState} from 'react'
 import {Image,LayoutGrid,List,Plus,Download,Expand,X,Minus,ChevronLeft,ChevronRight,HardDrive} from 'lucide-react'
 import {generatorRepository as repo} from '../generator/repository'
@@ -18,7 +19,7 @@ const review=(o:Output)=>o.review||'In review'
 const download=(o:Output)=>downloadBlob(o.blob,o.filename)
 export default function Generated({search,dirty,notice}:{search:string;dirty:(v:boolean)=>void;notice:(s:string)=>void}){
  const [data,load]=useState<Data>(),[error,fail]=useState(''),[busy,wait]=useState(false)
- const [filters,filter]=useState(initial),[sort,order]=useState('Newest'),[group,by]=useState('Ungrouped'),[list,view]=useState(false)
+ const [filters,filter]=useState(initial),[sort,order]=useState('Newest'),[group,by]=useState('Ungrouped'),[list,view]=useState(preferences().view==='list')
  const [ids,select]=useState<string[]>([]),[modal,open]=useState(''),[focus,look]=useState(''),[zoom,scale]=useState(100)
  const [editing,edit]=useState<Output>(),[duplicates,scan]=useState<Awaited<ReturnType<typeof findCopies>>>(),[onlyCopies,only]=useState(false)
  const dialog=useRef<HTMLDialogElement>(null),unsaved=useRef(false)
@@ -103,7 +104,7 @@ export default function Generated({search,dirty,notice}:{search:string;dirty:(v:
  <button aria-label="Zoom out" disabled={zoom<=50} onClick={()=>scale(zoom-25)}><Minus size={16}/></button><button onClick={()=>scale(100)}>{zoom}%</button><button aria-label="Zoom in" disabled={zoom>=400} onClick={()=>scale(zoom+25)}><Plus size={16}/></button>
  <button aria-label="Fullscreen" onClick={()=>{const el=dialog.current!;if(el.matches('.full'))el.classList.remove('full');else el.classList.add('full')}}><Expand size={16}/></button></div>
  <p>Artwork · {current.artworkName}　 PSD · {current.templateName}　 {current.config.category}　 {project(current)}</p>
- <p>{current.width} × {current.height} · {current.format} · {artworkSize(current.blob.size)} · {new Date(current.createdAt).toLocaleString()} · {review(current)} · {status(current)}</p>
+ <p>{current.width} × {current.height} · {current.format} · {artworkSize(current.blob.size)} · {new Date(current.createdAt).toLocaleString(undefined,{timeZone:preferences().timezone})} · {review(current)} · {status(current)}</p>
  <div className="br"><button onClick={()=>download(current)}>Download</button><button onClick={()=>{select([current.id]);open('');edit(current)}}>Regenerate</button>
  <button onClick={()=>run(()=>repo.editOutputs([current.id],o=>({...o,review:'Needs changes'})))}>Request changes</button>
  <button className="button primary" onClick={()=>run(()=>repo.editOutputs([current.id],o=>({...o,review:'Approved'})))}>Approve</button></div></>}
@@ -112,7 +113,7 @@ export default function Generated({search,dirty,notice}:{search:string;dirty:(v:
  {modal==='Publish to Shopify'&&<><p>{eligible.length} of {chosen.length} selected images are eligible. Approve images linked to real Shopify products before publishing. Published images are excluded.</p>
  <Results key={eligible.map(o=>o.id).join()} outputs={eligible} disabled={busy} onSync={refresh}/></>}
  {first&&['Delete','Move','Rename','Download ZIP'].includes(modal)&&<form key={modal} onSubmit={e=>{e.preventDefault();void submit(new FormData(e.currentTarget))}}>
- {modal==='Delete'?<p>Delete {chosen.length} saved files ({artworkSize(chosen.reduce((n,o)=>n+o.blob.size,0))}) from this browser? Artwork, templates and Shopify images will remain.</p>:modal==='Rename'?<label>Filename without extension<input name="value" required maxLength={90} defaultValue={first.filename.replace(/\.[^.]+$/,'')}/></label>:modal==='Move'?<label>Destination<select name="value"><option value="">No project</option>{projects.filter(p=>!p.archived).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>:<label>Organize by<select name="value"><option>Artwork</option><option>Project</option><option>Product</option></select></label>}
+ {modal==='Delete'?<p>Delete {chosen.length} saved files ({artworkSize(chosen.reduce((n,o)=>n+o.blob.size,0))}) from this browser? Artwork, templates and Shopify images will remain.</p>:modal==='Rename'?<label>Filename without extension<input name="value" required maxLength={90} defaultValue={first.filename.replace(/\.[^.]+$/,'')}/></label>:modal==='Move'?<label>Destination<select name="value"><option value="">No project</option>{projects.filter(p=>!p.archived).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>:<label>Organize by<select name="value" defaultValue={preferences().zip}><option>Artwork</option><option>Project</option><option>Product</option></select></label>}
  <button disabled={busy} className="button primary">{modal==='Delete'?'Confirm deletion':modal==='Download ZIP'?'Download':'Save'}</button></form>}
  </dialog></main>
  function resetModal(){open('');fail('');dialog.current?.classList.remove('full')}

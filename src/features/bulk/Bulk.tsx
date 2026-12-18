@@ -1,3 +1,4 @@
+import {read as preferences} from '../settings/preferences'
 import {useState,useEffect,useMemo,useRef} from 'react'
 import {Layers,Images,Play,Upload,Eye,ShoppingBag,X} from 'lucide-react'
 import {artworkRepository as ar,DuplicateArtworkError} from '../artworks/repository'
@@ -21,8 +22,9 @@ import Results from './Results'
 import './bulk.css'
 
 import type {Project as Workspace} from '../generator/model'
-const empty:BulkDraft={version:1,artworkIds:[],templateIds:[],excluded:[],settings:defaultExport,destination:'',collectionId:'',groupBy:'artwork',jobs:[],batchId:'',status:'draft'}
+const initial:BulkDraft={version:1,artworkIds:[],templateIds:[],excluded:[],settings:defaultExport,destination:'',collectionId:'',groupBy:'artwork',jobs:[],batchId:'',status:'draft'}
 export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key:string;assignments:Record<string,string[]>}}={}){
+ const empty={...initial,settings:preferences().output,destination:preferences().project}
  const key=catalog?.key||(project?'batch-'+project.id:'mockoo.bulk.v1')
  const [all,setAll]=useState<Artwork[]>([]),[library,setLibrary]=useState<LibraryTemplate[]>([]),[projects,setProjects]=useState<Project[]>([]),[groups,setGroups]=useState<AssetGroup[]>([]),[outputs,setOutputs]=useState<GeneratedMockup[]>([])
  const [d,set]=useState(empty),[ready,init]=useState(false),[error,report]=useState(''),[busy,working]=useState(''),[page,turn]=useState(0)
@@ -31,13 +33,13 @@ export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key
  useEffect(()=>{let live=true
  Promise.all([ar.list(),templateRepository.list(),repo.load()]).then(([a,t,g])=>{
  if(!live)return
- setAll(a.artworks);setGroups(a.groups);setLibrary(t);setProjects(g.projects.filter(p=>!p.archived));setOutputs(g.outputs)
+ setAll(a.artworks);setGroups(a.groups);setLibrary(t);setProjects(g.projects.filter(p=>!p.archived));setOutputs(g.outputs);if(!g.projects.some(p=>p.id===empty.destination&&!p.archived))empty.destination=''
  const saved=restoreDraft(localStorage.getItem(key))
  if(catalog){
  const artworkIds=Object.keys(catalog.assignments),templateIds=[...new Set(Object.values(catalog.assignments).flat())]
  const excluded=artworkIds.flatMap(id=>templateIds.filter(t=>!catalog.assignments[id].includes(t)).map(t=>pairId(id,t)))
  set({...empty,artworkIds,templateIds,excluded})
- }else if(project&&!saved)set({...empty,artworkIds:project.artworkIds||[],templateIds:project.templateIds||[],settings:project.settings||defaultExport,destination:project.id});else set(saved||{...empty,artworkIds:a.artworks.filter(x=>x.sample).slice(0,5).map(x=>x.id),templateIds:t.filter(x=>x.sample&&x.status==='Ready').map(x=>x.id)})
+ }else if(project&&!saved)set({...empty,artworkIds:project.artworkIds||[],templateIds:project.templateIds||[],settings:project.settings||preferences().output,destination:project.id});else set(saved||{...empty,artworkIds:a.artworks.filter(x=>x.sample).slice(0,5).map(x=>x.id),templateIds:t.filter(x=>x.sample&&x.status==='Ready').map(x=>x.id)})
  init(true)
  }).catch(e=>report(String(e)))
  return ()=>{live=false;if(control.current)control.current.controller.abort()}
@@ -84,8 +86,9 @@ export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key
  const artwork=arts.find(a=>a.id===j.artworkId)!,template=ts.find(t=>t.id===j.templateId)!,index=jobs.findIndex(x=>x.id===j.id)
  const o=await renderMockup({artwork,template,config:generatorConfig(template),settings:renderSettings(s),batchId,index},renderer,progress,signal)
  return {...o,filename:bulkFilename(s,artwork,template,index),bulkKey:j.key,collectionIds:d.collectionId?[d.collectionId]:[]}
- },async(_,o)=>{const saved=await repo.saveOutputs([o],d.destination||null);setOutputs(old=>[...old,...saved.outputs])},jobs=>set(old=>({...old,jobs})))
+ },async(_,o)=>{const saved=await repo.saveOutputs([o],d.destination||null);setOutputs(old=>[...old,...saved.outputs])},jobs=>set(old=>({...old,jobs})),Math.min(preferences().limit,renderer.capacity||1))
  control.current=null;set(old=>({...old,...result}))
+ if(result.status==='finished'&&preferences().notify)window.dispatchEvent(new CustomEvent('mockoo-batch',{detail:result.jobs.filter(j=>j.status==='complete').length+' completed · '+result.jobs.filter(j=>j.status==='failed').length+' failed'}))
  }
  if(!ready)return <main>{error||'Loading batch…'}</main>
  const action=<button className="button primary" disabled={locked||!pending.length} onClick={()=>start()}><Play size={15}/>{d.status==='paused'?'Resume':'Start Bulk Generation'}</button>

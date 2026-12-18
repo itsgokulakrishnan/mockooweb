@@ -1,8 +1,9 @@
+import {defaults,placement} from '../settings/preferences'
 import type { Artwork } from '../artworks/types';
 import type { LibraryTemplate } from '../templates/types';
-import { defaultPlacement, flattenLayers, getStudioDocument, initialConfig, type StudioConfig } from '../studio/model';
+import { flattenLayers, getStudioDocument, initialConfig, type StudioConfig } from '../studio/model';
 export type ExportSettings={format:'JPEG'|'PNG'|'WebP';size:'source'|'custom';width:number;height:number;quality:number;pattern:string};
-export const defaultExport:ExportSettings={format:'JPEG',size:'source',width:2400,height:3200,quality:90,pattern:'{artwork}-{template}-{index}'};
+export const defaultExport=defaults.output;
 export interface GeneratorDraft {id:string;artworkId:string|null;templateIds:string[];configs:Record<string,StudioConfig>;export:ExportSettings;updatedAt:string}
 export interface Project {
  archived?:boolean; updatedAt?:string; artworkIds?:string[]; templateIds?:string[];
@@ -19,7 +20,7 @@ export interface GeneratedMockup {
 export interface GenerationJob {id:string;templateId:string;templateName:string;status:'queued'|'processing'|'complete'|'failed'|'cancelled';stage:string;percent:number|null;error?:string;outputId?:string}
 export function generatorConfig(template:LibraryTemplate):StudioConfig {
  const config=initialConfig({...template,studioDraft:undefined});delete config.artwork;
- if(template.sample&&!config.targetIds.length){config.targetIds=flattenLayers(getStudioDocument(template).layers).filter(l=>l.kind==='smart-object').map(l=>l.id);config.placements=Object.fromEntries(config.targetIds.map(id=>[id,{...defaultPlacement}]))}
+ if(template.sample&&!config.targetIds.length){config.targetIds=flattenLayers(getStudioDocument(template).layers).filter(l=>l.kind==='smart-object').map(l=>l.id);config.placements=Object.fromEntries(config.targetIds.map(id=>[id,placement()]))}
  return config;
 }
 export function frameType(t:LibraryTemplate){return t.frameType||(t.sample?(t.scene===4?'Canvas':t.scene===5?'Frameless':t.scene===2?'Metal':'Wood'):'Unspecified')}

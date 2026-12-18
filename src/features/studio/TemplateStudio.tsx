@@ -1,3 +1,4 @@
+import {placement as preferredPlacement} from '../settings/preferences'
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, AlertCircle, Check, ChevronDown, FileImage, ImagePlus, Layers, Link2, LoaderCircle, Play, RotateCcw, Save, Settings2, ShoppingBag, SlidersHorizontal, Upload, X } from 'lucide-react';
 import { templateRepository } from '../templates/repository';
@@ -17,7 +18,7 @@ export default function TemplateStudio({templateId,onBack,onNotice,onDirtyChange
  useEffect(()=>{loaded.current=true;const controller=new AbortController();async function load(){try{await templateRepository.list();const record=await templateRepository.get(templateId);if(!record)throw new Error('This template could not be found. It may have been deleted.');if(controller.signal.aborted)return;setEntry(record);setDoc(getStudioDocument(record.template));const settings=initialConfig(record.template);setConfig(settings);setSavedFingerprint(configFingerprint(settings));}catch(e){if(!controller.signal.aborted)setLoadError(errorMessage(e))}finally{if(!controller.signal.aborted)setLoading(false)}}void load();return()=>{loaded.current=false;controller.abort();abortRef.current?.abort();if(resultUrlRef.current)URL.revokeObjectURL(resultUrlRef.current);onDirtyChange(false)}},[templateId,onDirtyChange]);
  useEffect(()=>{if(!dirty)return;const unload=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',unload);return()=>window.removeEventListener('beforeunload',unload)},[dirty]);
  const edit=(update:(value:StudioConfig)=>StudioConfig)=>setConfig(prev=>prev?update(prev):prev);
- const toggle=(id:string)=>edit(c=>({...c,targetIds:c.targetIds.includes(id)?c.targetIds.filter(x=>x!==id):[...c.targetIds,id],placements:{...c.placements,[id]:c.placements[id]||{...defaultPlacement}}}));
+ const toggle=(id:string)=>edit(c=>({...c,targetIds:c.targetIds.includes(id)?c.targetIds.filter(x=>x!==id):[...c.targetIds,id],placements:{...c.placements,[id]:c.placements[id]||preferredPlacement()}}));
  const placement=config?.placements[config.targetIds[0]]||defaultPlacement;
  const setPlacement=(patch:Partial<Placement>)=>edit(c=>({...c,placements:{...c.placements,...Object.fromEntries(c.targetIds.map(id=>[id,{...(c.placements[id]||defaultPlacement),...patch}]))}}));
  async function uploadArtwork(file?:File){if(!file)return;setErrors([]);if(!['image/png','image/jpeg','image/webp'].includes(file.type)){setErrors(['Choose a PNG, JPEG, or WebP image.']);return}if(file.size>10*1024*1024||file.size===0){setErrors(['Artwork must be non-empty and no larger than 10 MB.']);return}setUploading(true);try{

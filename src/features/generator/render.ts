@@ -1,3 +1,4 @@
+import {watermark,read} from '../settings/preferences'
 import type { Artwork } from '../artworks/types';
 import { artworkRepository } from '../artworks/repository';
 import { imageFormat } from '../artworks/import';
@@ -24,7 +25,14 @@ export async function renderMockup(request:{artwork:Artwork;template:LibraryTemp
  config.artwork={name:artwork.name,dataUrl:await blobDataUrl(await artworkRepository.original(artwork.id)),width:artwork.width,height:artwork.height};
  const errors=validateConfig(config,getStudioDocument(source.template),'render');if(errors.length)throw new Error(errors.join(' '));
  signal.throwIfAborted();
- const rendered=await renderer.render({source:source.file,config,preserveOriginalDocument:true},onProgress,signal);signal.throwIfAborted();
+ const retries=read().retries
+ let rendered
+ for(let attempt=0;;attempt++){
+  signal.throwIfAborted()
+  try{rendered=await renderer.render({source:source.file!,config,preserveOriginalDocument:true},onProgress,signal);break}
+  catch(e){if(attempt>=retries||!(e instanceof Error)||!['NetworkError','TimeoutError'].includes(e.name))throw e}
+ }
+ signal.throwIfAborted();
  if(!rendered.image.size||rendered.mimeType!==exportMime[settings.format]||rendered.image.type!==exportMime[settings.format])throw new Error('The renderer did not return the requested image format. No output was accepted.');
  if(imageFormat(await rendered.image.slice(0,16).arrayBuffer())!==settings.format)throw new Error('The image bytes do not match the requested export format.');
  if(rendered.configFingerprint!==configFingerprint(config))throw new Error('The renderer returned a result for a different configuration. Please retry.');
@@ -32,5 +40,5 @@ export async function renderMockup(request:{artwork:Artwork;template:LibraryTemp
  if(width!==config.output.width||height!==config.output.height)throw new Error('Rendered dimensions do not match the export settings. No output was accepted.');
  // Persist only configuration references; originals remain in their dedicated repositories.
  const savedConfig={...config,artwork:undefined};
- return {id:crypto.randomUUID(),batchId:request.batchId,artworkId:artwork.id,artworkHash:artwork.hash,artworkName:artwork.name,templateId:template.id,templateName:template.name,templateRevision:template.updatedAt,config:savedConfig,blob:rendered.image,filename:outputFilename(settings,artwork.name,template.name,request.index),width,height,format:settings.format,createdAt:new Date().toISOString(),projectId:null,product:artwork.product?{...artwork.product}:undefined,sampleProduct:!!artwork.product&&artwork.sample,warnings:rendered.warnings};
+ return {id:crypto.randomUUID(),batchId:request.batchId,artworkId:artwork.id,artworkHash:artwork.hash,artworkName:artwork.name,templateId:template.id,templateName:template.name,templateRevision:template.updatedAt,config:savedConfig,blob:await watermark(rendered.image,settings.quality),filename:outputFilename(settings,artwork.name,template.name,request.index),width,height,format:settings.format,createdAt:new Date().toISOString(),projectId:null,product:artwork.product?{...artwork.product}:undefined,sampleProduct:!!artwork.product&&artwork.sample,warnings:rendered.warnings};
 }

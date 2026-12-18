@@ -1,3 +1,4 @@
+import {read as preferences} from '../settings/preferences'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, ArrowRight, Check, CheckCheck, ChevronDown, Copy, Eye, FileImage, FolderOpen, Grid2X2, Layers, List, LoaderCircle, MoreHorizontal, Pencil, Search, Settings2, SlidersHorizontal, Trash2, Upload, X, AlertCircle, RefreshCw, ImagePlus, ShoppingBag } from 'lucide-react';
 import TemplateThumbnail from './TemplateThumbnail';
@@ -14,7 +15,7 @@ const messageOf=(error:unknown)=>error instanceof Error?error.message:'Something
 export default function TemplatesLibrary({workspaceSearch,onNotice,onClearWorkspaceSearch,active=true}:{active?:boolean;workspaceSearch:string;onNotice:(message:string)=>void;onClearWorkspaceSearch:()=>void}) {
  const [items,setItems]=useState<LibraryTemplate[]>([]),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState('');
  const [query,setQuery]=useState(''),[category,setCategory]=useState('All categories'),[orientation,setOrientation]=useState('All orientations'),[status,setStatus]=useState('All templates'),[sort,setSort]=useState('Newest first');
- const [view,setView]=useState<'grid'|'list'>('grid'),[selected,setSelected]=useState<Set<string>>(new Set()),[menu,setMenu]=useState<string|null>(null),[modal,setModal]=useState<Modal>(null);
+ const [view,setView]=useState<'grid'|'list'>(preferences().view),[selected,setSelected]=useState<Set<string>>(new Set()),[menu,setMenu]=useState<string|null>(null),[modal,setModal]=useState<Modal>(null);
  const [menuPosition,setMenuPosition]=useState({top:0,left:0});
  const [uploads,setUploads]=useState<UploadItem[]>([]),[dragging,setDragging]=useState(false),[busy,setBusy]=useState(false),[modalError,setModalError]=useState(''),[newName,setNewName]=useState(''),[newCategory,setNewCategory]=useState<Category>('Living Room');
  const inputRef=useRef<HTMLInputElement>(null),dialogRef=useRef<HTMLDialogElement>(null),selectAllRef=useRef<HTMLInputElement>(null),dragDepth=useRef(0);
