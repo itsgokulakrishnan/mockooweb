@@ -1,3 +1,4 @@
+import {auth} from '../auth/service'
 import {useEffect,useState} from 'react'
 import {Building2,Download,Layers,HardDrive,ShoppingBag,Shield,RotateCcw} from 'lucide-react'
 import {defaults,key,type Preferences} from './preferences'
@@ -105,7 +106,8 @@ export default function Settings({saved,apply,dirty,account}:{saved:Preferences;
  <p>Every publication requires image and order review.</p></>}
  {tab===5&&<>{text('profile','Display name')}{text('email','Contact email')}<p>This local profile does not change sign-in credentials.</p>
  <h3>Notifications</h3><label><input type="checkbox" checked={p.notify} onChange={e=>patch({notify:e.target.checked})}/> Show batch completion notifications in the app</label>
- <h3>Password and active sessions</h3><p>Local workspace · No account service connected. Password changes and verified session management require sign-in.</p><button className="button secondary" disabled>Change password</button> <button className="button secondary" disabled>Manage sessions</button></>}
+ <h3>Password and active sessions</h3><p>{auth.enabled?'Manage access to your account.':'Local workspace · No account service connected.'}</p><a href="#/sign-in">Sign in</a> · <a href="#/sign-up">Create account</a> · <a href="#/forgot-password">Reset password</a>
+ {auth.enabled&&<button className="button secondary" type="button" onClick={async()=>{try{await auth.submit('sign-out',{},new AbortController().signal);location.replace('#/sign-in')}catch(e){fail(String(e))}}}>Sign out</button>}</>}
  </div>
  {error&&<p role="alert">{error}</p>}{note&&<p role="status">{note}</p>}
  <footer><span>{changed?'Unsaved changes':'No pending changes'}</span><button className="button secondary" type="button" disabled={!changed||loading} onClick={()=>{set(saved);fail('');message('')}}>Discard</button><button className="button primary" disabled={!changed||loading}>Save changes</button></footer>
