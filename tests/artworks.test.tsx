@@ -74,7 +74,7 @@ describe('Artwork Library',()=>{
   const all=await artworkRepository.list();await artworkRepository.remove(all.artworks.map(a=>a.id));expect((await artworkRepository.list()).artworks).toEqual([]);render(<ArtworkLibrary workspaceSearch="" onNotice={notice} onClearWorkspaceSearch={()=>{}}/>);expect(await screen.findByText('Make room for your originals')).toBeTruthy();
  });
  it('opens from the shared application sidebar',async()=>{
-  const user=userEvent.setup();render(<App/>);await user.click(screen.getByRole('button',{name:'Artworks',exact:true}));expect(await screen.findByRole('heading',{name:/Artwork Library/})).toBeTruthy();expect(window.location.hash).toBe('#/artworks');
+  window.history.replaceState({},'','/#/dashboard');const user=userEvent.setup();render(<App/>);await user.click(screen.getByRole('button',{name:'Artworks',exact:true}));expect(await screen.findByRole('heading',{name:/Artwork Library/})).toBeTruthy();expect(window.location.hash).toBe('#/artworks');
  });
 });
 describe('Asset validation and compatibility',()=>{

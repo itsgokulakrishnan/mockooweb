@@ -4,7 +4,7 @@ import Logo from './Logo'
 import {service,providers,normalizeStore,preferences,type Provider,type Service,type Settings,type State,type Request,type Account} from './service'
 import './integrations.css'
 
-export default function Integrations({api=service,search=''}:{api?:Service;search?:string}){
+export default function Integrations({shopOnly=false,api=service,search=''}:{shopOnly?:boolean;api?:Service;search?:string}){
  const [states,set]=useState<Record<string,State|null>>({}),[revision,reload]=useState(0)
  const [query,find]=useState(''),[filter,show]=useState('All')
  const [provider,select]=useState<Provider>(),[account,manage]=useState<Account>()
@@ -87,7 +87,7 @@ export default function Integrations({api=service,search=''}:{api?:Service;searc
  <div className="in-row in-tools"><div>{['All','Connected','Planned'].map(f=><button key={f} aria-pressed={filter===f} onClick={()=>show(f)}>{f}{f==='Connected'?' · '+count:''}</button>)}</div>
  <label><Search size={15}/><input placeholder="Search integrations" value={query} onChange={e=>find(e.target.value)}/></label></div>
  {['Workspace integrations','Planned integrations'].map((section,index)=>{
- const items=providers.filter(p=>Number(planned(p))===index&&[search,query].every(q=>(p.name+' '+p.category+' '+p.description).toLowerCase().includes(q.trim().toLowerCase()))&&(filter==='All'||(filter==='Connected'?states[p.id]?.accounts.some(a=>a.status==='connected'):planned(p))))
+ const items=providers.filter(p=>(!shopOnly||p.id==='shopify')&&Number(planned(p))===index&&[search,query].every(q=>(p.name+' '+p.category+' '+p.description).toLowerCase().includes(q.trim().toLowerCase()))&&(filter==='All'||(filter==='Connected'?states[p.id]?.accounts.some(a=>a.status==='connected'):planned(p))))
  if(!items.length)return null
  return <section key={section}><h2>{section}</h2><div className="in-grid">{items.map(p=>{
  const s=states[p.id],accounts=s?.accounts||[],connected=accounts.filter(a=>a.status==='connected')

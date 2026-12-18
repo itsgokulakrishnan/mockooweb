@@ -1,14 +1,17 @@
+import {WorkspaceUser} from './features/auth/Access'
+import {progress} from './features/onboarding/progress'
+import Setup from './features/onboarding/Setup'
 import {lazy,Suspense} from 'react'
 import './features/settings/settings.css'
 const WorkspaceSettings=lazy(()=>import('./features/settings/Settings'))
 import {read as readSettings} from './features/settings/preferences'
 import {artworkRepository as settingsAssets} from './features/artworks/repository'
-const Integrations=lazy(()=>import('./features/integrations/Integrations'));
+import Integrations from './features/integrations/Integrations'
 import Products from './features/products/Products';
 import Generated from './features/generated/Generated';
 import Projects from './features/projects/Projects';
 import Bulk from './features/bulk/Bulk';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, ArrowDownToLine, ArrowRight, ArrowUpRight, Bell, BookOpen, Box, Check, CheckCheck, ChevronDown, ChevronRight, CircleHelp, Clock3, Copy, ExternalLink, FileImage, Folder, Grid2X2, Image, Layers, LayoutDashboard, ListOrdered, LoaderCircle, Menu, MoreHorizontal, Plus, Search, Settings, ShoppingBag, Sparkles, Upload, Workflow, X, Zap, Plug, History, type LucideIcon } from 'lucide-react';
 import ProductPreview from './components/ProductPreview';
 import TemplatesLibrary from './features/templates/TemplatesLibrary';
@@ -27,6 +30,9 @@ const navigation: { label: string; items: {label: string; icon: LucideIcon; badg
 ];
 function IconBox({icon:Icon,tone='purple'}:{icon:LucideIcon;tone?:string}) {return <span className={`icon-box ${tone}`}><Icon size={19} strokeWidth={1.7}/></span>}
 function App() {
+ const user=useContext(WorkspaceUser)
+ const [setup,setSetup]=useState(()=>progress(user))
+
  const [preferences,applyPreferences]=useState(readSettings)
  const initials=preferences.profile.split(/\s+/).map(part=>part[0]).join('').slice(0,2).toUpperCase()
  useEffect(()=>{
@@ -38,13 +44,19 @@ function App() {
  return ()=>window.removeEventListener('mockoo-batch',notify)
  },[])
 
- const routePage=()=>window.location.hash.startsWith('#/settings')?'Settings':window.location.hash==='#/integrations'?'Integrations':window.location.hash.startsWith('#/products')?'Shopify Products':window.location.hash==='#/generated'?'Generated Mockups':window.location.hash.startsWith('#/projects')?'Projects':window.location.hash==='#/bulk'?'Bulk':window.location.hash.startsWith('#/templates/')?'Studio':window.location.hash==='#/templates'?'Templates':window.location.hash==='#/artworks'?'Artworks':window.location.hash==='#/generator'?'Generator':'Dashboard';
- const [page,setPage]=useState<'Dashboard'|'Templates'|'Studio'|'Artworks'|'Generator'|'Bulk'|'Projects'|'Generated Mockups'|'Shopify Products'|'Integrations'|'Settings'>(routePage);
+ const routePage=()=>window.location.hash==='#/onboarding'||((!window.location.hash||user!=='local'&&window.location.hash==='#/dashboard')&&progress(user).status==='active')?'Setup':window.location.hash.startsWith('#/settings')?'Settings':window.location.hash==='#/integrations'?'Integrations':window.location.hash.startsWith('#/products')?'Shopify Products':window.location.hash==='#/generated'?'Generated Mockups':window.location.hash.startsWith('#/projects')?'Projects':window.location.hash==='#/bulk'?'Bulk':window.location.hash.startsWith('#/templates/')?'Studio':window.location.hash==='#/templates'?'Templates':window.location.hash==='#/artworks'?'Artworks':window.location.hash==='#/generator'?'Generator':'Dashboard';
+ const [page,setPage]=useState<'Dashboard'|'Templates'|'Studio'|'Artworks'|'Generator'|'Bulk'|'Projects'|'Generated Mockups'|'Shopify Products'|'Integrations'|'Settings'|'Setup'>(routePage);
  const [studioId,setStudioId]=useState(()=>window.location.hash.split('/')[2]||'');
  const dirtyRef=useRef(false),routeRef=useRef(window.location.hash);
+ useEffect(()=>{
+ if(page==='Setup'&&location.hash!=='#/onboarding'){
+ history.replaceState(null,'','#/onboarding')
+ routeRef.current=location.hash
+ }
+ },[page])
  const setStudioDirty=useCallback((dirty:boolean)=>{dirtyRef.current=dirty},[]);
  const backToLibrary=useCallback(()=>{window.location.hash='/templates'},[]);
- useEffect(()=>{const sync=()=>{if(window.location.hash===routeRef.current)return;if(dirtyRef.current&&!window.confirm(routeRef.current.startsWith('#/settings')?'Discard unsaved settings?':'Leave this editor and discard unsaved changes or outputs?')){window.location.hash=routeRef.current;return}dirtyRef.current=false;routeRef.current=window.location.hash;setPage(routePage());setStudioId(window.location.hash.split('/')[2]||'');setSearch('');setSidebar(false)};window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)},[]);
+ useEffect(()=>{const sync=()=>{if(window.location.hash===routeRef.current)return;if(dirtyRef.current&&!window.confirm(routeRef.current.startsWith('#/settings')?'Discard unsaved settings?':'Leave this editor and discard unsaved changes or outputs?')){window.location.hash=routeRef.current;return}dirtyRef.current=false;routeRef.current=window.location.hash;setSetup(progress(user));setPage(routePage());setStudioId(window.location.hash.split('/')[2]||'');setSearch('');setSidebar(false)};window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync)},[]);
  useEffect(()=>{document.title=`${page==='Templates'?'Templates Library':page==='Studio'?'Template Studio':page==='Artworks'?'Artwork Library':page==='Generator'?'Mockup Generator':page==='Bulk'?'Bulk Generator':page} · ${preferences.name}`},[page,preferences.name]);
  const [dialog,setDialog]=useState<Dialog>(null); const [sidebar,setSidebar]=useState(false); const [search,setSearch]=useState(''); const [period,setPeriod]=useState('Last 30 days'); const [notifications,setNotifications]=useState(false); const [toast,setToast]=useState(''); const [jobs,setJobs]=useState(initialJobs); const [files,setFiles]=useState<File[]>([]); const [name,setName]=useState(''); const [template,setTemplate]=useState(templates[0].name); const [busy,setBusy]=useState(false); const [error,setError]=useState(''); const searchRef=useRef<HTMLInputElement>(null); const dialogRef=useRef<HTMLDialogElement>(null);
  useEffect(()=>{if(!toast)return;const id=setTimeout(()=>setToast(''),4000);return()=>clearTimeout(id)},[toast]);
@@ -56,6 +68,7 @@ function App() {
  const shownMockups=mockups.filter(m=>`${m.name} ${m.project}`.toLowerCase().includes(search.toLowerCase()));
  const shownTemplates=templates.filter(t=>t.name.toLowerCase().includes(search.toLowerCase()));
  const stats=period==='Last 7 days'?['326','12','38','6']:['2,846','48','186','6'];
+ if(page==='Setup')return <Setup initial={{...setup,status:'active'}} user={user} apply={applyPreferences} dirty={setStudioDirty} exit={next=>{setSetup(next);window.location.hash='/dashboard'}}/>
  return <div className="app">
  {sidebar&&<div className="sidebar-overlay" onClick={()=>setSidebar(false)}/>}
  <aside className={`sidebar ${sidebar?'is-open':''}`}>
@@ -71,6 +84,7 @@ function App() {
  <Suspense fallback={<main>Loading preferences…</main>}>{page==='Settings'&&<WorkspaceSettings key={studioId} account={studioId==='account'} saved={preferences} apply={applyPreferences} dirty={setStudioDirty}/>}{page==='Integrations'&&<Integrations search={search}/>}</Suspense>{page==='Shopify Products'&&<Products key={studioId} id={studioId} search={search} dirty={setStudioDirty}/>}{page==='Generated Mockups'&&<Generated search={search} notice={setToast} dirty={setStudioDirty}/>}{page==='Projects'&&<Projects key={studioId} id={studioId} notice={setToast} dirty={setStudioDirty} search={search}/>}{page==='Bulk'&&<Bulk/>}<main className="generator-main" hidden={page!=='Generator'}>{page==='Generator'&&<MockupGenerator onNotice={setToast} onDirtyChange={setStudioDirty}/>}</main>
  <main className="studio-main" hidden={page!=='Studio'}>{page==='Studio'&&<TemplateStudio key={studioId} templateId={studioId} onBack={backToLibrary} onNotice={setToast} onDirtyChange={setStudioDirty}/>}</main>
  <main hidden={page!=='Dashboard'}><section className="welcome"><div><div className="eyebrow">YOUR CREATIVE WORKSPACE</div><h1>Good morning, {preferences.profile.split(" ")[0]} <span className="wave">✳</span></h1><p>Here's what's happening with your mockups today.</p></div><button className="button primary" onClick={()=>open('create','Create a mockup')}><Plus size={17}/> Create Mockup</button></section>
+ {setup.status!=='complete'&&<div className="setup-resume"><Layers size={19}/><div><strong>Finish setting up your workspace</strong><small>Step {setup.step+1} of 8 · {setup.usage||'Guided setup'}</small></div><a href="#/onboarding" className="button secondary">Resume setup <ArrowRight size={14}/></a></div>}
  <div className="overview-heading"><h2>Overview <span className="live-dot"/></h2><div className="period-select"><Clock3 size={14}/><select value={period} onChange={e=>setPeriod(e.target.value)} aria-label="Overview period"><option>Last 30 days</option><option>Last 7 days</option></select><ChevronDown size={13}/></div></div>
  <section className="stats-grid" aria-label="Workspace statistics">{[{label:'Generated mockups',icon:Image,tone:'purple',change:'+18.6%',detail:'vs. previous period'},{label:'Available templates',icon:Grid2X2,tone:'blue',change:'+8',detail:'added this month'},{label:'Imported artworks',icon:FileImage,tone:'orange',change:'+24',detail:'added this month'},{label:'Pending jobs',icon:Clock3,tone:'gray',change:'2 processing',detail:'4 in queue'}].map((s,i)=><article className="stat-card" key={s.label}><div className="stat-top"><span>{s.label}</span><IconBox icon={s.icon} tone={s.tone}/></div><strong className="stat-number">{i===3?Number(stats[i])+jobs.length-initialJobs.length:stats[i]}</strong><div className="stat-foot"><span className={i===3?'processing-text':'positive'}>{i===0&&<ArrowUpRight size={12}/>} {s.change}</span><span>{period==='Last 7 days'&&i>0&&i<3?'in this period':s.detail}</span></div></article>)}</section>
  <section className="quick-section"><h2>Make something great</h2><div className="quick-grid">{[{title:'Generate a mockup',description:'Bring your artwork to life',icon:Sparkles,type:'create' as const},{title:'Upload a PSD template',description:'Add to your creative toolkit',icon:Upload,type:'upload' as const},{title:'Run a bulk generation',description:'More mockups. Less effort.',icon:Layers,type:'bulk' as const},{title:'Connect Shopify',description:'Put your store on autopilot',icon:ShoppingBag,type:'shopify' as const}].map(a=><button className="quick-card" key={a.title} onClick={()=>open(a.type,a.title)}><IconBox icon={a.icon} tone={a.type==='shopify'?'green':'soft'}/><span><strong>{a.title}</strong><small>{a.description}</small></span><ArrowUpRight size={16}/></button>)}</div></section>

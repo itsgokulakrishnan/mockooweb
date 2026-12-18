@@ -1,8 +1,9 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {createContext,useEffect,useRef,useState,type ReactNode} from 'react'
 import {ArrowLeft,ArrowRight,Eye,EyeOff,Layers,MailCheck,KeyRound} from 'lucide-react'
 import {auth,routes,unavailable,type Auth,type Page,type Session} from './service'
 import Showcase from './Showcase'
 import './auth.css'
+export const WorkspaceUser=createContext('local')
 const copy={
  'sign-in':['Welcome back','Sign in to your Mockoo workspace.','Sign in'],
  'sign-up':['Create your account','Bring your artwork into the world.','Create account'],
@@ -125,6 +126,6 @@ export default function Access({api=auth,children}:{api?:Auth;children:ReactNode
  return ()=>{clearInterval(interval);window.removeEventListener('focus',verify);active?.abort();active=undefined}
  },[api,page,retry])
  if(page)return <Form key={page+token} page={page} api={api} token={token} emailHint={session?.email||''} authenticated={user=>{setSession(user);fail('');location.replace(user.verified?destination.current:'#/verify-email')}}/>
- if(!api.enabled||session?.verified)return <>{children}</>
+ if(!api.enabled||session?.verified)return <WorkspaceUser.Provider value={session?.id?'account:'+session.id:'local'}>{children}</WorkspaceUser.Provider>
  return <main role="status">{error||'Checking your session…'}{error&&<button className="button secondary" onClick={()=>{fail('');check(v=>v+1)}}>Retry</button>}</main>
 }
