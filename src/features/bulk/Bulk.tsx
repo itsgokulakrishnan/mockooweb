@@ -1,0 +1,118 @@
+import {useState,useEffect,useMemo,useRef} from 'react'
+import {Layers,Images,Play,Upload,Eye,ShoppingBag,X} from 'lucide-react'
+import {artworkRepository as ar,DuplicateArtworkError} from '../artworks/repository'
+import {prepareArtwork} from '../artworks/import'
+import {shopifyArtworkConnector as store} from '../artworks/shopify'
+import type {Artwork,AssetGroup} from '../artworks/types'
+import ArtworkImage from '../artworks/ArtworkImage'
+import {templateRepository} from '../templates/repository'
+import type {LibraryTemplate} from '../templates/types'
+import TemplateThumbnail from '../templates/TemplateThumbnail'
+import {generatorRepository as repo} from '../generator/repository'
+import {defaultExport,generatorConfig,type GeneratedMockup,type Project,type ExportSettings} from '../generator/model'
+import {renderMockup,blobDataUrl} from '../generator/render'
+import {photopeaRenderer as renderer} from '../studio/renderer'
+import StudioPreview from '../studio/StudioPreview'
+import {getStudioDocument} from '../studio/model'
+import {runBatch,type BatchControl} from './runner'
+import {bulkFilename,compatibility,pairId,planBatch,renderSettings,restoreDraft,validateBulkSettings,type BulkDraft,type BulkJob} from './model'
+import BulkPicker from './BulkPicker'
+import Results from './Results'
+import './bulk.css'
+
+import type {Project as Workspace} from '../generator/model'
+const empty:BulkDraft={version:1,artworkIds:[],templateIds:[],excluded:[],settings:defaultExport,destination:'',collectionId:'',groupBy:'artwork',jobs:[],batchId:'',status:'draft'}
+export default function Bulk({project}:{project?:Workspace}={}){
+ const key=project?'batch-'+project.id:'mockoo.bulk.v1'
+ const [all,setAll]=useState<Artwork[]>([]),[library,setLibrary]=useState<LibraryTemplate[]>([]),[projects,setProjects]=useState<Project[]>([]),[groups,setGroups]=useState<AssetGroup[]>([]),[outputs,setOutputs]=useState<GeneratedMockup[]>([])
+ const [d,set]=useState(empty),[ready,init]=useState(false),[error,report]=useState(''),[busy,working]=useState(''),[page,turn]=useState(0)
+ const [picker,pick]=useState<'templates'|'artworks'|'shopify'|null>(null),[preview,show]=useState(-1),[url,image]=useState('')
+ const control=useRef<BatchControl|null>(null),dialog=useRef<HTMLDialogElement>(null)
+ useEffect(()=>{let live=true
+ Promise.all([ar.list(),templateRepository.list(),repo.load()]).then(([a,t,g])=>{
+ if(!live)return
+ setAll(a.artworks);setGroups(a.groups);setLibrary(t);setProjects(g.projects.filter(p=>!p.archived));setOutputs(g.outputs)
+ const saved=restoreDraft(localStorage.getItem(key))
+ if(project&&!saved)set({...empty,artworkIds:project.artworkIds||[],templateIds:project.templateIds||[],settings:project.settings||defaultExport,destination:project.id});else set(saved||{...empty,artworkIds:a.artworks.filter(x=>x.sample).slice(0,5).map(x=>x.id),templateIds:t.filter(x=>x.sample&&x.status==='Ready').map(x=>x.id)})
+ init(true)
+ }).catch(e=>report(String(e)))
+ return ()=>{live=false;if(control.current)control.current.controller.abort()}
+ },[])
+ useEffect(()=>{if(ready)try{localStorage.setItem(key,JSON.stringify(d))}catch{report('Browser storage full. This batch could not be saved.')}},[ready,d])
+ const arts=useMemo(()=>all.filter(a=>d.artworkIds.includes(a.id)),[all,d.artworkIds])
+ const ts=useMemo(()=>library.filter(t=>d.templateIds.includes(t.id)),[library,d.templateIds])
+ const s=d.settings
+ const plan=useMemo(()=>planBatch(arts,ts,d.excluded,s,d.destination?outputs.filter(o=>o.projectId===d.destination):outputs),[arts,ts,d.excluded,s,outputs,d.destination])
+ const prior=new Map(d.jobs.map(j=>[j.key,j]))
+ const jobs:BulkJob[]=plan.map(j=>j.outputId?j:prior.get(j.key)?.status==='complete'?j:prior.get(j.key)||j)
+ const ids=new Set(jobs.map(j=>j.outputId)),results=outputs.filter(o=>ids.has(o.id))
+ const failures=jobs.filter(j=>j.status==='failed'),pending=jobs.filter(j=>j.status==='pending'),active=jobs.find(j=>j.status==='processing')
+ const running=d.status==='running',locked=running||!!busy
+ function edit(values:Partial<BulkDraft>){report('');turn(0);set(old=>({...old,status:'draft',jobs:[],batchId:'',...values}))}
+ function settings(values:Partial<ExportSettings>){edit({settings:{...s,...values}})}
+ const sample=jobs[preview],art=arts.find(a=>a.id===sample?.artworkId),scene=ts.find(t=>t.id===sample?.templateId)
+ useEffect(()=>{let live=true;image('');if(art){dialog.current?.showModal();ar.preview(art.id).then(blobDataUrl).then(u=>{if(live)image(u)}).catch(e=>{show(-1);report(String(e))})}return ()=>{live=false}},[art])
+ async function ingest(files?:File[]){
+ const selected=new Set(d.artworkIds),errors:string[]=[]
+ working('Importing…')
+ try{
+ if(files)for(const file of files)try{selected.add((await ar.put(await prepareArtwork(file,p=>working(file.name+' · '+p+'%')))).id)}catch(e){if(e instanceof DuplicateArtworkError)selected.add(e.artwork.id);errors.push(String(e))}
+ else{const productIds=window.prompt('Shopify product IDs, separated by commas')?.split(',').map(x=>x.trim()).filter(Boolean);if(!productIds?.length)return
+ const response=await store.importOriginals({productIds,includeExisting:true,syncNewProducts:false},new AbortController().signal);response.artworkIds.forEach(id=>selected.add(id))}
+ setAll((await ar.list()).artworks);edit({artworkIds:[...selected]});report(errors.join(' '))
+ }catch(e){report(String(e))}finally{working('')}
+ }
+ async function start(retry=false){
+ if(control.current)return
+ const errors=validateBulkSettings(s)
+ if(errors.length)return report(errors.join(' '))
+ if(!renderer.connected)return report('Photopea is disconnected. Your plan is saved locally. No rendering jobs started.')
+ if(d.collectionId&&!groups.some(g=>g.id===d.collectionId))return report('Choose an existing collection.')
+ const batchId=d.batchId||crypto.randomUUID()
+ const c={pause:false,controller:new AbortController()};control.current=c
+ report('');set({...d,batchId,status:'running'})
+ const result=await runBatch(jobs.map(j=>retry&&['failed','cancelled'].includes(j.status)?{...j,status:'pending'}:j),c,async(j,progress,signal)=>{
+ const artwork=arts.find(a=>a.id===j.artworkId)!,template=ts.find(t=>t.id===j.templateId)!,index=jobs.findIndex(x=>x.id===j.id)
+ const o=await renderMockup({artwork,template,config:generatorConfig(template),settings:renderSettings(s),batchId,index},renderer,progress,signal)
+ return {...o,filename:bulkFilename(s,artwork,template,index),bulkKey:j.key,collectionIds:d.collectionId?[d.collectionId]:[]}
+ },async(_,o)=>{const saved=await repo.saveOutputs([o],d.destination||null);setOutputs(old=>[...old,...saved.outputs])},jobs=>set(old=>({...old,jobs})))
+ control.current=null;set(old=>({...old,...result}))
+ }
+ if(!ready)return <main>{error||'Loading batch…'}</main>
+ const action=<button className="button primary" disabled={locked||!pending.length} onClick={()=>start()}><Play size={15}/>{d.status==='paused'?'Resume':'Start Bulk Generation'}</button>
+ return <main className="bulk">
+ <div className="br"><div><h1>Bulk Generator</h1><p>Pair artworks with PSD templates and export them in one batch.</p></div><button disabled={locked} onClick={()=>edit(empty)}>Clear batch</button>{action}</div>
+ {error&&<p role="alert">{error}</p>}
+ <fieldset disabled={locked}>
+ <div className="bsources">
+ {([false,true]).map(isT=>{const items=isT?ts:arts;return <section key={String(isT)}><div className="br">{isT?<Layers/>:<Images/>}<h2>{isT?'Templates':'Artworks'} · {items.length}</h2><button className="button secondary" onClick={()=>pick(isT?'templates':'artworks')}>{isT?'Choose templates':'Artwork Library'}</button></div>
+ <div className="bstrip">{items.slice(0,5).map(x=><button key={x.id} title={x.name} onClick={()=>pick(isT?'templates':'artworks')}>{'hash' in x?<ArtworkImage artwork={x}/>:<TemplateThumbnail template={x}/>}</button>)}<button onClick={()=>pick(isT?'templates':'artworks')}>+{items.length>5?items.length-5:''}</button></div>
+ {isT?<p>Ready templates only · Sample scenes support layout previews.</p>:<div className="br"><label><Upload size={14}/> Upload files<input hidden multiple type="file" accept=".png,.jpg,.jpeg,.webp" onChange={e=>{void ingest(Array.from(e.target.files||[]));e.target.value=''}}/></label><button onClick={()=>store.connected?ingest():pick('shopify')}><ShoppingBag size={14}/> Import from Shopify</button></div>}</section>})}
+ </div>
+ {busy}
+ <section><div className="br"><h2>Generation matrix</h2><b>{jobs.length} expected mockups</b><button onClick={()=>edit({excluded:[]})}>Auto-match</button><button className="button secondary" disabled={!jobs.length} onClick={()=>show(0)}><Eye size={15}/> Preview samples</button></div>
+ <p>Toggle assignments below. Dashes indicate incompatible pairs. Matching checks orientation and allows up to 18% crop. Sample scenes use canvas estimates.</p>
+ {arts.length&&ts.length?<div className="bscroll"><table><thead><tr><th>Artwork</th>{ts.map(t=><th key={t.id}><div><TemplateThumbnail template={t}/></div>{t.name}</th>)}</tr></thead><tbody>{arts.slice(page*20,page*20+20).map(a=><tr key={a.id}><th><span><ArtworkImage artwork={a}/>{a.name}</span></th>{ts.map(t=>{const id=pairId(a.id,t.id),m=compatibility(a,t),off=d.excluded.includes(id);return <td key={id} title={m.reason}>{m.allowed?<input type="checkbox" aria-label={a.name+' × '+t.name} checked={!off} onChange={()=>edit({excluded:off?d.excluded.filter(x=>x!==id):[...d.excluded,id]})}/>:'—'}</td>})}</tr>)}</tbody></table></div>:<p>Choose artworks and templates to see compatible assignments.</p>}
+ {arts.length>20&&<div className="br"><button disabled={!page} onClick={()=>turn(page-1)}>Previous</button>{page+1} / {Math.ceil(arts.length/20)}<button disabled={(page+1)*20>=arts.length} onClick={()=>turn(page+1)}>Next</button></div>}
+ </section>
+ <section><h2>Export settings</h2><div className="bfields">
+ <label>Format<select value={s.format} onChange={e=>settings({format:e.target.value as ExportSettings['format']})}><option value="JPEG">JPG</option><option>PNG</option><option>WebP</option></select></label>
+ <label>Resolution<select value={s.size} onChange={e=>settings({size:e.target.value==='source'?'source':'custom'})}><option value="source">Original PSD</option><option value="custom">Custom pixels</option></select></label>
+ {s.size==='custom'&&(['width','height'] as const).map(k=><label key={k}>{k}<input type="number" value={s[k]} onChange={e=>settings({[k]:Number(e.target.value)})}/></label>)}
+ {s.format==='PNG'?<p>Lossless compression</p>:<><label>Compression<select value={[75,90,98].includes(s.quality)?s.quality:''} onChange={e=>settings({quality:Number(e.target.value)})}><option disabled value="">Custom</option><option value="75">Smaller files</option><option value="90">Balanced</option><option value="98">Highest quality</option></select></label><label>Quality · {s.quality}%<input type="range" min="1" max="100" value={s.quality} onChange={e=>settings({quality:+e.target.value})}/></label></>}
+ <label>Project<select value={d.destination} onChange={async e=>{const id=e.target.value;if(id!=='new')return edit({destination:id});const name=prompt('New project name')?.trim();if(name)try{const {project}=await repo.saveOutputs([],null,name);if(project){setProjects([...projects,project]);edit({destination:project.id})}}catch(e){report(String(e))}}}><option value="">Generated Mockups</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}<option value="new">+ New project</option></select></label>
+ <label>Collection<select value={d.collectionId} onChange={e=>edit({collectionId:e.target.value})}><option value="">None</option>{groups.filter(g=>g.kind==='collection').map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+ </div><label>Filename pattern<input value={s.pattern} onChange={e=>settings({pattern:e.target.value})}/></label>
+ <p>{'{product} · {sku} · {artwork} · {template} · {index}'} — A sequence number keeps filenames distinct.</p></section>
+ </fieldset>
+ <section><div className="br"><h2>Batch progress · {d.status}</h2>{running?<button onClick={()=>{control.current!.pause=true;report('Pausing after this image')}}>Pause</button>:action}
+ {(running||d.status==='paused')&&<button onClick={()=>running?control.current?.controller.abort():set({...d,status:'cancelled',jobs:jobs.map(j=>j.status==='pending'?{...j,status:'cancelled'}:j)})}>Cancel</button>}
+ {jobs.some(j=>['failed','cancelled'].includes(j.status))&&<button disabled={locked} onClick={()=>start(true)}>Retry unfinished</button>}</div>
+ <progress max={jobs.length||1} value={results.length}/><p>{results.length} completed · {pending.length} pending · {failures.length} failed · {jobs.filter(j=>j.status==='cancelled').length} cancelled {active&&active.stage+' '+(active.percent??'')}</p>
+ {failures.map(j=><p key={j.id}>{arts.find(a=>a.id===j.artworkId)?.name} × {ts.find(t=>t.id===j.templateId)?.name} — {j.error}</p>)}
+ <p>{!renderer.connected&&'Photopea disconnected · Planning and layout previews available. '}Keep this tab open during processing. Saved matches are reused in their original destinations.</p>
+ <Results key={results.length} outputs={results} disabled={locked}/></section>
+ {picker&&<BulkPicker kind={picker} artworks={all} templates={library} selected={picker==='templates'?d.templateIds:d.artworkIds} onApply={ids=>{edit(picker==='templates'?{templateIds:ids}:{artworkIds:ids});pick(null)}} onClose={()=>pick(null)}/>}
+ {art&&scene&&<dialog className="bpreview" ref={dialog} onCancel={()=>show(-1)}><div className="br"><h2>{art.name} × {scene.name}</h2><button disabled={!preview} onClick={()=>show(preview-1)}>Previous</button>{preview+1}/{jobs.length}<button disabled={preview===jobs.length-1} onClick={()=>show(preview+1)}>Next</button><button aria-label="Close preview" onClick={()=>show(-1)}><X/></button></div><StudioPreview template={scene} document={getStudioDocument(scene)} config={{...generatorConfig(scene),artwork:url?{...art,dataUrl:url}:undefined}} resultUrl={null} onSelect={()=>{}} onError={report}/></dialog>}
+ </main>
+}
