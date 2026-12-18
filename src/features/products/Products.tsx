@@ -1,3 +1,4 @@
+import {state as localStorage} from '../../persistence/state'
 import {read as preferences} from '../settings/preferences'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,RefreshCw,Layers,Play,ShoppingBag,Search} from 'lucide-react'

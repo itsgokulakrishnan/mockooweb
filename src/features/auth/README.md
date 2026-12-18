@@ -1,13 +1,12 @@
 # Mockoo authentication adapter
 
-Local mode leaves the existing single-browser workspace accessible. The five public
+Local mode leaves the existing single-user workspace accessible. The five public
 hash routes are #/sign-in, #/sign-up, #/forgot-password, #/reset-password and
 #/verify-email. No credentials are sent in local mode.
 
-Set VITE_AUTH_API=true only with the same-origin account service and user-scoped
-asset storage deployed. The current IndexedDB and localStorage repositories are
-browser-local, not isolated by account. The client gate is not authorization.
-Every protected endpoint must enforce ownership and session validity.
+For Supabase Auth and the PostgreSQL API see the root README. The optional
+VITE_AUTH_API adapter below describes a custom service contract. It would need
+a corresponding server identity verifier before use with this database.
 
 GET /api/auth/session returns 401 or JSON {user:{id,email,verified}}. Use a rotated
 opaque Secure, HttpOnly, SameSite cookie. Honor remember on the server with bounded

@@ -1,3 +1,5 @@
+import {bytesOf} from '../../persistence/files'
+import {state as localStorage} from '../../persistence/state'
 import {read as preferences} from '../settings/preferences'
 import {uploadKeys} from '../products/catalog'
 import {generatorRepository as repo} from '../generator/repository'
@@ -28,7 +30,7 @@ export default function Results({outputs,disabled,onSync}:{onSync?:()=>void;outp
  keys.forEach(k=>localStorage.setItem('upload-'+k,'pending'))
  localStorage.setItem(key,'pending')
  attempted=true
- const r=await shop.publish({product,placement,images:list.map((o,i)=>({outputId:o.id,filename:o.filename,blob:o.blob,altText:preferences().publish?product.name:o.artworkName,position:i+1}))},new AbortController().signal)
+ const r=await shop.publish({product,placement,images:await Promise.all(list.map(async (o,i)=>({outputId:o.id,filename:o.filename,blob:await bytesOf(o.blob),altText:preferences().publish?product.name:o.artworkName,position:i+1})))},new AbortController().signal)
  if(r.productId!==product.productId||r.storeDomain!==product.storeDomain||r.mediaIds.length!==list.length||r.mediaIds.some(id=>!id)||new Set(r.mediaIds).size!==ids.length)throw Error('Incomplete receipt. Check Shopify.')
  await repo.editOutputs(ids,o=>({...o,sync:'Published',mediaId:r.mediaIds[ids.indexOf(o.id)]}))
  attempted=false

@@ -1,9 +1,11 @@
+import {active} from '../../persistence/client'
+import {generated} from '../../persistence/outputs'
 import type { GeneratedMockup, GeneratorDraft, Project } from './model';
 let dbPromise:Promise<IDBDatabase>|undefined;
 function db(){return dbPromise??=new Promise((resolve,reject)=>{const r=indexedDB.open('mockoo-generated-assets',1);r.onupgradeneeded=()=>{r.result.createObjectStore('outputs',{keyPath:'id'});r.result.createObjectStore('projects',{keyPath:'id'});r.result.createObjectStore('drafts',{keyPath:'id'})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>{dbPromise=undefined;reject(new Error('Generated asset storage could not be opened.'))}})}
 function result<T>(r:IDBRequest<T>){return new Promise<T>((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function done(tx:IDBTransaction){const p=new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=tx.onabort=()=>reject(new Error('Could not save generated assets. Check available browser storage.'))});void p.catch(()=>{});return p}
-export const generatorRepository={
+export const legacy={
  async load(draftId='current'){const tx=(await db()).transaction(['drafts','outputs','projects']);const [draft,outputs,projects]=await Promise.all([result<GeneratorDraft|undefined>(tx.objectStore('drafts').get(draftId)),result<GeneratedMockup[]>(tx.objectStore('outputs').getAll()),result<Project[]>(tx.objectStore('projects').getAll())]);return {draft,outputs,projects}},
  async editOutputs(ids:string[],edit:(output:GeneratedMockup)=>GeneratedMockup|null){
   const tx=(await db()).transaction(['outputs','drafts'],'readwrite'),completion=done(tx),store=tx.objectStore('outputs')
@@ -33,3 +35,5 @@ export const generatorRepository={
   const saved=outputs.map(output=>({...output,projectId:destination}));saved.forEach(output=>tx.objectStore('outputs').put(output));await completion;return {outputs:saved,project};
  },
 };
+
+export const generatorRepository:typeof legacy=new Proxy(legacy,{get(target,key){return Reflect.get(active()?generated:target,key)}})

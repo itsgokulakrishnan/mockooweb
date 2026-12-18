@@ -11,6 +11,7 @@ export interface ShopifyMatchingRule {
   productType?: string; tags: string[]; tagMode?: 'any'|'all'; orientation?: Orientation; priority: number;
 }
 export interface LibraryTemplate {
+ revisionFile?:string;
   id: string; name: string; category: Category; status: TemplateStatus;
   studioDraft?: StudioConfig; studioConfig?: StudioConfig; studioDocument?: StudioDocument;
   width: number; height: number; fileSize: number; fileName: string;

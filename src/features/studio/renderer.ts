@@ -10,4 +10,6 @@ export class RenderingUnavailableError extends Error {constructor(){super('Photo
 export const offlineRenderer:PsdRenderer={connected:false,async inspect(){throw new RenderingUnavailableError()},async render(){throw new RenderingUnavailableError()}};
 export {photopea as photopeaRenderer} from './photopea'
 export {PHOTOPEA_ORIGIN,isPhotopeaMessage} from './bridge'
-export function configFingerprint(config:StudioConfig):string {const {savedAt:_,...values}=config;return JSON.stringify(values)}
+export function configFingerprint(config:StudioConfig):string {const {savedAt:_,...values}=config;// PostgreSQL JSONB can reorder object keys when a saved render is reloaded.
+ return JSON.stringify(values,(_,value)=>value&&typeof value==='object'&&!Array.isArray(value)
+ ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])):value)}

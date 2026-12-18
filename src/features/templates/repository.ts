@@ -1,3 +1,5 @@
+import {active} from '../../persistence/client'
+import {templates} from '../../persistence/assets'
 import { sampleTemplates } from './sampleData';
 import type { LibraryTemplate, StoredTemplate } from './types';
 const DB_NAME = 'mockoo-template-library';
@@ -27,7 +29,7 @@ function result<T>(request: IDBRequest<T>): Promise<T> {
  return new Promise((resolve, reject) => { request.onsuccess=()=>resolve(request.result); request.onerror=()=>reject(request.error); });
 }
 // Local persistence adapter. Replace with authenticated object storage and template APIs.
-export const templateRepository = {
+export const legacy = {
  async get(id:string):Promise<StoredTemplate|undefined> {
   const tx=(await db()).transaction('templates','readonly');
   return result<StoredTemplate|undefined>(tx.objectStore('templates').get(id));
@@ -90,3 +92,5 @@ export const templateRepository = {
   setTimeout(()=>URL.revokeObjectURL(url),10000);
  },
 };
+
+export const templateRepository:typeof legacy=new Proxy(legacy,{get(target,key){return Reflect.get(active()?templates:target,key)}})

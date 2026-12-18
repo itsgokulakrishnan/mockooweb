@@ -1,3 +1,5 @@
+import {useMatches} from '../../persistence/search'
+import {usePages} from '../../persistence/pagination'
 import {read as preferences} from '../settings/preferences'
 import {useEffect,useRef,useState} from 'react'
 import {Image,LayoutGrid,List,Plus,Download,Expand,X,Minus,ChevronLeft,ChevronRight,HardDrive} from 'lucide-react'
@@ -31,8 +33,10 @@ export default function Generated({search,dirty,notice}:{search:string;dirty:(v:
  return ()=>{live=false}},[data])
  function reset(){select([]);open('');fail('')}
  async function run(fn:()=>Promise<void>){wait(true);try{await fn();reset();await refresh()}catch(e){fail(String(e))}finally{wait(false)}}
+ const matching=useMatches('outputs',data,filters.query||search,{projectId:filters.Project==='none'?undefined:filters.Project||undefined,artworkId:filters.Artwork||undefined,templateId:filters.Template||undefined,config:filters.Category?{category:filters.Category}:undefined})
+ const paginate=usePages(filters,search,sort,group)
  if(!data)return <main>{error?<><p role="alert">{error}</p><button onClick={refresh}>Retry</button></>:'Loading generated mockups…'}</main>
- if(editing)return <><div className="project-return"><button onClick={()=>{if(unsaved.current&&!confirm('Discard unsaved changes and return to the library?'))return;edit(undefined);reset();void refresh()}}>← Generated Mockups</button> · Regenerating {editing.filename} with the current library sources</div><Generator sourceOutput={editing} onNotice={notice} onDirtyChange={track}/></>
+ if(editing)return <><div className="project-return"><button onClick={()=>{if(unsaved.current&&!confirm('Discard unsaved changes and return to the library?'))return;edit(undefined);reset();void refresh()}}>← Generated Mockups</button> · Regenerating {editing.filename} with its original sources</div><Generator sourceOutput={editing} onNotice={notice} onDirtyChange={track}/></>
  function track(v:boolean){unsaved.current=v;dirty(v)}
  const {projects,outputs}=data
  const project=(o:Output)=>projects.find(p=>p.id===o.projectId)?.name||'No project'
@@ -40,13 +44,14 @@ export default function Generated({search,dirty,notice}:{search:string;dirty:(v:
  type Field=keyof typeof fields
  const keys=Object.keys(fields) as Field[]
  const label=(k:Field,o:Output)=>k==='Project'?project(o):k==='Artwork'?o.artworkName:k==='Template'?o.templateName:fields[k](o)
- const rows=outputs.filter(o=>keys.every(k=>!filters[k]||fields[k](o)===filters[k])&&(!onlyCopies||duplicates?.matches.has(o.id))&&(!filters.From||day(o.createdAt)>=filters.From)&&(!filters.Through||day(o.createdAt)<=filters.Through)&&[search,filters.query].every(q=>[o.filename,o.artworkName,o.templateName,o.product?.name,o.product?.sku,project(o)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))).sort((a,b)=>sort==='Name'?a.filename.localeCompare(b.filename):sort==='Largest'?b.blob.size-a.blob.size:(sort==='Newest'?1:-1)*b.createdAt.localeCompare(a.createdAt))
+ const rows=outputs.filter(o=>(!matching||matching.has(o.id))&&keys.every(k=>!filters[k]||fields[k](o)===filters[k])&&(!onlyCopies||duplicates?.matches.has(o.id))&&(!filters.From||day(o.createdAt)>=filters.From)&&(!filters.Through||day(o.createdAt)<=filters.Through)&&[search,filters.query].every(q=>[o.filename,o.artworkName,o.templateName,o.product?.name,o.product?.sku,project(o)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))).sort((a,b)=>sort==='Name'?a.filename.localeCompare(b.filename):sort==='Largest'?b.blob.size-a.blob.size:(sort==='Newest'?1:-1)*b.createdAt.localeCompare(a.createdAt))
  const groups=new Map<string,Output[]>()
  for(const o of rows){
  const key=group==='Artwork'?o.artworkId:group==='Project'?o.projectId||'':group==='Product'?JSON.stringify([o.product?.storeDomain,o.product?.productId]):''
  const items=groups.get(key)||[];items.push(o);groups.set(key,items)
  }
  const visible=Array.from(groups.values()).flat(),chosen=visible.filter(o=>ids.includes(o.id)),first=chosen[0]
+ const resultsPage=paginate(visible)
  const current=visible.find(o=>o.id===focus),index=visible.indexOf(current!)
  function preview(o:Output){look(o.id);scale(100);open('Preview')}
  function step(n:number){preview(visible[(index+n+visible.length)%visible.length])}
@@ -87,8 +92,9 @@ export default function Generated({search,dirty,notice}:{search:string;dirty:(v:
  <button onClick={()=>update({review:'Approved'})}>Approve</button><button onClick={()=>update({review:'Needs changes'})}>Request changes</button>
  {[...(chosen.length===1?['Rename','Regenerate','Duplicate','Download']:[]),'Move','Download ZIP','Delete','Publish to Shopify'].map(k=><button key={k} onClick={()=>action(k)}>{k}</button>)}</fieldset>}
  {!rows.length&&<p>No matches. Try a different search or reset the filters.</p>}
- {Array.from(groups).map(([key,items])=><div key={key}>{group!=='Ungrouped'&&<h2>{group==='Artwork'?items[0].artworkName:group==='Project'?project(items[0]):items[0].product?.name||'No product'} · {items.length}</h2>}
- <div className={'gm-grid '+(list?'gm-list':'')}>{items.map(o=><article key={o.id} className={ids.includes(o.id)?'picked':''}>
+ {resultsPage.controls}
+ {Array.from(groups).filter(([,items])=>items.some(o=>resultsPage.page.includes(o))).map(([key,items])=><div key={key}>{group!=='Ungrouped'&&<h2>{group==='Artwork'?items[0].artworkName:group==='Project'?project(items[0]):items[0].product?.name||'No product'} · {items.length}</h2>}
+ <div className={'gm-grid '+(list?'gm-list':'')}>{items.filter(o=>resultsPage.page.includes(o)).map(o=><article key={o.id} className={ids.includes(o.id)?'picked':''}>
  <button className="gm-image" onClick={()=>preview(o)}><OutputImage output={o}/></button>
  <input aria-label={'Select '+o.filename} type="checkbox" checked={ids.includes(o.id)} onChange={e=>select(e.target.checked?[...ids,o.id]:ids.filter(id=>id!==o.id))}/>
  <div><button onClick={()=>preview(o)}>{o.filename}</button><p>{o.width} × {o.height} · {o.format} · {artworkSize(o.blob.size)}</p>
@@ -108,12 +114,12 @@ export default function Generated({search,dirty,notice}:{search:string;dirty:(v:
  <div className="br"><button onClick={()=>download(current)}>Download</button><button onClick={()=>{select([current.id]);open('');edit(current)}}>Regenerate</button>
  <button onClick={()=>run(()=>repo.editOutputs([current.id],o=>({...o,review:'Needs changes'})))}>Request changes</button>
  <button className="button primary" onClick={()=>run(()=>repo.editOutputs([current.id],o=>({...o,review:'Approved'})))}>Approve</button></div></>}
- {modal==='Storage'&&<><p>{outputs.length} files · {artworkSize(total)} of image data in this browser</p><p>{duplicates?duplicates.copies.size+' extra copies · '+artworkSize(duplicates.extra)+' of duplicate content':'Checking files…'}</p>
+ {modal==='Storage'&&<><p>{outputs.length} files · {artworkSize(total)} of image data in this workspace</p><p>{duplicates?duplicates.copies.size+' extra copies · '+artworkSize(duplicates.extra)+' of duplicate content':'Checking files…'}</p>
  <button className="button secondary" disabled={!duplicates?.extra} onClick={()=>{filter(initial);only(true);select(Array.from(duplicates!.copies));open('')}}>Review extra copies</button></>}
  {modal==='Publish to Shopify'&&<><p>{eligible.length} of {chosen.length} selected images are eligible. Approve images linked to real Shopify products before publishing. Published images are excluded.</p>
  <Results key={eligible.map(o=>o.id).join()} outputs={eligible} disabled={busy} onSync={refresh}/></>}
  {first&&['Delete','Move','Rename','Download ZIP'].includes(modal)&&<form key={modal} onSubmit={e=>{e.preventDefault();void submit(new FormData(e.currentTarget))}}>
- {modal==='Delete'?<p>Delete {chosen.length} saved files ({artworkSize(chosen.reduce((n,o)=>n+o.blob.size,0))}) from this browser? Artwork, templates and Shopify images will remain.</p>:modal==='Rename'?<label>Filename without extension<input name="value" required maxLength={90} defaultValue={first.filename.replace(/\.[^.]+$/,'')}/></label>:modal==='Move'?<label>Destination<select name="value"><option value="">No project</option>{projects.filter(p=>!p.archived).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>:<label>Organize by<select name="value" defaultValue={preferences().zip}><option>Artwork</option><option>Project</option><option>Product</option></select></label>}
+ {modal==='Delete'?<p>Delete {chosen.length} saved files ({artworkSize(chosen.reduce((n,o)=>n+o.blob.size,0))}) from this workspace? Artwork, templates and Shopify images will remain.</p>:modal==='Rename'?<label>Filename without extension<input name="value" required maxLength={90} defaultValue={first.filename.replace(/\.[^.]+$/,'')}/></label>:modal==='Move'?<label>Destination<select name="value"><option value="">No project</option>{projects.filter(p=>!p.archived).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>:<label>Organize by<select name="value" defaultValue={preferences().zip}><option>Artwork</option><option>Project</option><option>Product</option></select></label>}
  <button disabled={busy} className="button primary">{modal==='Delete'?'Confirm deletion':modal==='Download ZIP'?'Download':'Save'}</button></form>}
  </dialog></main>
  function resetModal(){open('');fail('');dialog.current?.classList.remove('full')}

@@ -23,6 +23,16 @@ export function getStudioDocument(t:LibraryTemplate):StudioDocument {
 export function initialConfig(t:LibraryTemplate):StudioConfig {
  return structuredClone(t.studioDraft||t.studioConfig||{version:1,name:t.name,category:t.category,targetIds:[],placements:{},visibility:{},colors:{frame:'#9d805e',background:'#e4dfd4'},matching:{enabled:false,productType:'',tags:'',tagMode:'any',orientation:'Any',priority:10},output:{width:t.width,height:t.height,format:'PNG',quality:90,lockRatio:true}});
 }
+export function visibleLayers(layers:PsdLayer[],visibility:StudioConfig['visibility']){
+ const ids=new Set<string>()
+ function visit(layer:PsdLayer){
+ if(!(visibility[layer.id]??layer.visible))return
+ ids.add(layer.id)
+ layer.children?.forEach(visit)
+ }
+ layers.forEach(visit)
+ return ids
+}
 export function validateConfig(config:StudioConfig,document:StudioDocument,mode:'draft'|'save'|'render'):string[] {
  const errors:string[]=[];
  if(!config.name.trim())errors.push('Enter a template name.');
@@ -30,6 +40,12 @@ export function validateConfig(config:StudioConfig,document:StudioDocument,mode:
  if(config.output.width*config.output.height>60000000)errors.push('Output must not exceed 60 megapixels.');
  if(!Number.isFinite(config.output.quality)||config.output.quality<1||config.output.quality>100)errors.push('Output quality must be between 1 and 100.');
  const ids=new Set(flattenLayers(document.layers).filter(l=>l.kind==='smart-object').map(l=>l.id));
+ if(mode!=='draft'&&document.source==='photopea'){
+ const visible=visibleLayers(document.layers,config.visibility)
+ for(const layer of flattenLayers(document.layers)){
+ if(config.targetIds.includes(layer.id)&&!visible.has(layer.id))errors.push('Show “'+layer.name+'” and its parent groups before using it for replacement.')
+ }
+ }
  if(mode!=='draft'&&!config.targetIds.length)errors.push('Select at least one smart object for artwork replacement.');
  if(config.targetIds.some(id=>!ids.has(id)))errors.push('Selected smart objects are missing from this document. Detect the PSD layers again.');
  for(const id of config.targetIds){const p=config.placements[id]||defaultPlacement;if(![p.x,p.y,p.scale,p.rotation].every(Number.isFinite)||Math.abs(p.x)>100||Math.abs(p.y)>100||p.scale<1||p.scale>400||Math.abs(p.rotation)>180)errors.push('Artwork transforms must use valid position, scale, and rotation values.');}

@@ -1,3 +1,5 @@
+import {workspace} from '../../persistence/client'
+import {state as localStorage} from '../../persistence/state'
 import {read} from '../settings/preferences'
 export type Progress={
  step:number;name:string;usage:string;template:string;art:string
@@ -12,7 +14,8 @@ export function progress(user:string):Progress{
  const saved=JSON.parse(raw)
  if(Number.isInteger(saved.step)&&saved.step>=0&&saved.step<8)return {...initial,...saved}
  }
- if(user==='local'&&Object.keys(localStorage).some(k=>k.startsWith('mockoo.')))initial.status='later'
+ if(workspace&&workspace.role!=='owner')initial.status='complete'
+ else if(user==='local'&&Object.keys(localStorage).some(k=>k.startsWith('mockoo.')))initial.status='later'
  }catch{initial.status='later'}
  return initial
 }

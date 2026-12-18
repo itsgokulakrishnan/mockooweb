@@ -1,3 +1,5 @@
+import {active} from '../../persistence/client'
+import {artworks} from '../../persistence/assets'
 import { sampleArtworks, starterGroups } from './samples';
 import type { Artwork, ArtworkFiles, AssetGroup, GenerationSelection, PreparedArtwork } from './types';
 let connection:Promise<IDBDatabase>|undefined;
@@ -5,7 +7,7 @@ function open(){return connection??=new Promise((resolve,reject)=>{const r=index
 function result<T>(r:IDBRequest<T>){return new Promise<T>((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function complete(tx:IDBTransaction){const p=new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=tx.onerror=()=>reject(new Error('Could not save changes. Browser storage may be full.'))});void p.catch(()=>{});return p}
 export class DuplicateArtworkError extends Error {constructor(public artwork:Artwork){super(`Already in your library as “${artwork.name}”.`);this.name='DuplicateArtworkError'}}
-export const artworkRepository={
+export const legacy={
  async list(){const db=await open(),tx=db.transaction(['artworks','files','groups','meta'],'readwrite'),done=complete(tx);if(!await result(tx.objectStore('meta').get('seeded'))){for(const {artwork,original,preview} of sampleArtworks()){tx.objectStore('artworks').put(artwork);tx.objectStore('files').put({id:artwork.id,original,preview})}starterGroups.forEach(g=>tx.objectStore('groups').put(g));tx.objectStore('meta').put(true,'seeded')}const artworks=await result<Artwork[]>(tx.objectStore('artworks').getAll());const groups=await result<AssetGroup[]>(tx.objectStore('groups').getAll());await done;return {artworks,groups}},
  async previewCache(before?:number){
   const tx=(await open()).transaction(['files','artworks'],before===undefined?'readonly':'readwrite'),done=complete(tx)
@@ -32,3 +34,5 @@ export const artworkRepository={
  async saveGenerationDraft(artworkIds:string[],templateId:string){const tx=(await open()).transaction(['drafts','artworks'],'readwrite'),done=complete(tx);for(const id of artworkIds)if(!await result(tx.objectStore('artworks').get(id))){await done;throw new Error('A selected artwork no longer exists. Refresh your selection.')}const draft:GenerationSelection={id:crypto.randomUUID(),artworkIds,templateId,createdAt:new Date().toISOString(),status:'draft'};tx.objectStore('drafts').put(draft);await done;return draft},
  async download(artwork:Artwork){const blob=await this.original(artwork.id),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=artwork.fileName;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)},
 };
+
+export const artworkRepository:typeof legacy=new Proxy(legacy,{get(target,key){return Reflect.get(active()?artworks:target,key)}})

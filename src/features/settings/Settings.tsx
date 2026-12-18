@@ -1,3 +1,5 @@
+import {workspace} from '../../persistence/client'
+import {flushed,state as localStorage} from '../../persistence/state'
 import {auth} from '../auth/service'
 import {useEffect,useState} from 'react'
 import {Building2,Download,Layers,HardDrive,ShoppingBag,Shield,RotateCcw} from 'lucide-react'
@@ -40,16 +42,17 @@ export default function Settings({saved,apply,dirty,account}:{saved:Preferences;
  function patch(values:Partial<Preferences>){set(old=>({...old,...values}));fail('');message('')}
  function output(values:Partial<ExportSettings>){patch({output:{...s,...values}})}
  function reset(){patch(Object.fromEntries(sections[tab][2].map(k=>[k,defaults[k]])))}
- function save(){
+ async function save(){
+ if(workspace&&workspace.role!=='owner'&&sections.slice(0,5).some(([, ,keys])=>keys.some(k=>JSON.stringify(p[k])!==JSON.stringify(saved[k]))))return fail('Only the owner can change workspace defaults.')
  const errors=validateExport(s)
  let reason='',section=0
  if(!p.name.trim())reason='Enter a workspace name.'
  else if(errors.length||/[{}]/.test(s.pattern.replace(/\{(artwork|template|index)\}/g,''))||/[\\/:*?"<>|]/.test(s.pattern)){section=1;reason=errors[0]||'Use the listed tokens and omit reserved filename characters.'}
  else if(p.watermark&&!p.watermark.trim()){section=1;reason='Enter watermark text or clear the field.'}
- else if(!p.profile.trim()||!/^\S+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())){section=5;reason='Enter a display name and a valid email address.'}
+ else if(!p.profile.trim()||p.email!==''&&!/^\S+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())){section=5;reason='Enter a display name and a valid email address.'}
  if(reason){show(section);fail(reason);return}
  const next={...p,name:p.name.trim(),email:p.email.trim(),profile:p.profile.trim(),watermark:p.watermark.trim()}
- try{localStorage.setItem(key,JSON.stringify(next));if(next.store!==saved.store)sessionStorage.removeItem('shop-domain');apply(next);set(next);fail('');message('Settings saved in this browser.')}catch{fail('Could not save preferences. Check browser storage and try again.')}
+ try{localStorage.setItem(key,JSON.stringify(next));await flushed();if(next.store!==saved.store)sessionStorage.removeItem('shop-domain');apply(next);set(next);fail('');message('Settings saved in this workspace.')}catch{fail('Could not save preferences. Check your connection and try again.')}
  }
  async function logo(file:File){
  wait(true);fail('')
@@ -68,7 +71,7 @@ export default function Settings({saved,apply,dirty,account}:{saved:Preferences;
  function text(k:'name'|'profile'|'email'|'watermark',label:string){
  return <label>{label}<input type={k==='email'?'email':'text'} maxLength={k==='email'?200:60} value={p[k]} onChange={e=>patch({[k]:e.target.value})}/></label>
  }
- return <main className="prefs"><h1>Settings</h1><p>Workspace defaults for this browser. Project settings and saved drafts take priority.</p>
+ return <main className="prefs"><h1>Settings</h1><p>Workspace defaults. Project settings and saved drafts take priority.</p>
  <div className="pref-layout"><nav aria-label="Settings sections">{sections.map(([title,Icon],i)=><button key={title} aria-current={tab===i?'page':undefined} onClick={()=>{show(i);message('')}}><Icon size={17}/>{title}{sections[i][2].some(k=>JSON.stringify(p[k])!==JSON.stringify(saved[k]))&&<i/>}</button>)}</nav>
  <form noValidate onSubmit={e=>{e.preventDefault();save()}}>
  <header><h2>{sections[tab][0]}</h2><button disabled={loading} type="button" onClick={reset}><RotateCcw size={14}/> Reset section</button></header>
@@ -104,7 +107,7 @@ export default function Settings({saved,apply,dirty,account}:{saved:Preferences;
  <label><input type="checkbox" disabled checked readOnly/> Preserve original product images</label>
  <label><input type="checkbox" checked={p.publish} onChange={e=>patch({publish:e.target.checked})}/> Use product titles for default image alt text</label>
  <p>Every publication requires image and order review.</p></>}
- {tab===5&&<>{text('profile','Display name')}{text('email','Contact email')}<p>This local profile does not change sign-in credentials.</p>
+ {tab===5&&<>{text('profile','Display name')}{text('email','Contact email')}<p>This profile does not change sign-in credentials.</p>
  <h3>Notifications</h3><label><input type="checkbox" checked={p.notify} onChange={e=>patch({notify:e.target.checked})}/> Show batch completion notifications in the app</label>
  <h3>Password and active sessions</h3><p>{auth.enabled?'Manage access to your account.':'Local workspace · No account service connected.'}</p><a href="#/sign-in">Sign in</a> · <a href="#/sign-up">Create account</a> · <a href="#/forgot-password">Reset password</a>
  {auth.enabled&&<button className="button secondary" type="button" onClick={async()=>{try{await auth.submit('sign-out',{},new AbortController().signal);location.replace('#/sign-in')}catch(e){fail(String(e))}}}>Sign out</button>}</>}

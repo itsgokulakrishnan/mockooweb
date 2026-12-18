@@ -1,6 +1,7 @@
 export type ArtworkSource = 'manual' | 'shopify';
 export type ArtworkFormat = 'PNG' | 'JPEG' | 'WebP' | 'SVG';
 export interface Artwork {
+ revisionFile?:string;
  id:string; name:string; fileName:string; width:number; height:number; size:number; format:ArtworkFormat;
  resolution?:{x:number;y:number}; hash:string; source:ArtworkSource;
  product?:{name:string;sku:string;productId:string;variantId?:string;mediaId?:string;storeDomain:string};

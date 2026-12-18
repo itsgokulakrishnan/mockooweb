@@ -1,3 +1,4 @@
+import {state as localStorage} from '../../persistence/state'
 import type {ExportSettings} from '../generator/model'
 import type {Placement} from '../studio/model'
 
@@ -7,7 +8,7 @@ export const defaults={
  output:{format:'JPEG',size:'source',width:2400,height:3200,quality:90,pattern:'{artwork}-{template}-{index}'} as ExportSettings,
  zip:'Artwork',watermark:'',opacity:45,engine:'Photopea',fit:'Cover' as Placement['fit'],alignment:'center',limit:1,retries:0,
  retention:0,store:'',placement:'append' as 'append'|'prepend',publish:false,
- profile:'Alex Lee',email:'alex@studio.co',notify:true
+ profile:'Creator',email:'',notify:true
 }
 export type Preferences=typeof defaults
 let last:string|null=null,cached=defaults

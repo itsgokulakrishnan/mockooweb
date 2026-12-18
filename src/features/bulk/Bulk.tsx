@@ -1,3 +1,5 @@
+import {workspace} from '../../persistence/client'
+import {state as localStorage} from '../../persistence/state'
 import {read as preferences} from '../settings/preferences'
 import {useState,useEffect,useMemo,useRef} from 'react'
 import {Layers,Images,Play,Upload,Eye,ShoppingBag,X} from 'lucide-react'
@@ -44,12 +46,12 @@ export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key
  }).catch(e=>report(String(e)))
  return ()=>{live=false;if(control.current)control.current.controller.abort()}
  },[])
- useEffect(()=>{if(ready)try{localStorage.setItem(key,JSON.stringify(d))
+ useEffect(()=>{if(ready&&workspace?.role!=='viewer')try{localStorage.setItem(key,JSON.stringify(d))
  if(catalog&&d.jobs.length){
  const bySource=new Map<string,BulkJob[]>()
  for(const j of d.jobs){const list=bySource.get(j.artworkId)||[];list.push(j);bySource.set(j.artworkId,list)}
  for(const [source,jobs] of bySource)localStorage.setItem(key+'/'+source,JSON.stringify({...d,artworkIds:[source],excluded:[],jobs}))
- }}catch{report('Browser storage full. This batch could not be saved.')}},[ready,d])
+ }}catch{report('This batch could not be saved. Check your workspace access.')}},[ready,d])
  const arts=useMemo(()=>all.filter(a=>d.artworkIds.includes(a.id)),[all,d.artworkIds])
  const ts=useMemo(()=>library.filter(t=>d.templateIds.includes(t.id)),[library,d.templateIds])
  const s=d.settings
@@ -77,7 +79,7 @@ export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key
  if(control.current)return
  const errors=validateBulkSettings(s)
  if(errors.length)return report(errors.join(' '))
- if(!renderer.connected)return report('Photopea is disconnected. Your plan is saved locally. No rendering jobs started.')
+ if(!renderer.connected)return report('Photopea is disconnected. Your plan is saved to your workspace. No rendering jobs started.')
  if(d.collectionId&&!groups.some(g=>g.id===d.collectionId))return report('Choose an existing collection.')
  const batchId=d.batchId||crypto.randomUUID()
  const c={pause:false,controller:new AbortController()};control.current=c

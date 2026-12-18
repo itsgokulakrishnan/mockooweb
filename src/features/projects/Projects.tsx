@@ -1,3 +1,6 @@
+import {useMatches} from '../../persistence/search'
+import {usePages} from '../../persistence/pagination'
+import {state as localStorage} from '../../persistence/state'
 import {read as preferences} from '../settings/preferences'
 import {useEffect,useState,useRef} from 'react'
 import {Folder,Plus,LayoutGrid,List,Download,Layers,Sparkles,Search,ArrowLeft} from 'lucide-react'
@@ -33,7 +36,7 @@ function contents(p:Project,data:Data){
 }
 async function archive(p:Project,data:Data){
  const {arts,scenes,outputs}=contents(p,data)
- const files:{name:string;blob:Blob}[]=[],missing:string[]=[]
+ const files:{name:string;blob:import('../../persistence/files').ImageFile}[]=[],missing:string[]=[]
  for(const a of arts)files.push({name:'Artworks/'+safePart(a.fileName),blob:await ar.original(a.id)})
  for(const t of scenes){
  const file=(await tr.get(t.id))?.file
@@ -59,6 +62,8 @@ export default function Projects({id,notice,dirty,search}:{id:string;notice:(s:s
  useEffect(()=>{refresh().catch(e=>fail(String(e)))},[])
  useEffect(()=>{if(action)dialog.current?.showModal();else dialog.current?.close()},[action])
  async function run(fn:()=>Promise<void>){wait(true);fail('');try{await fn();await refresh();ask('')}catch(e){fail(String(e))}finally{wait(false)}}
+ const matching=useMatches('projects',data,q||search,{archived:status==='Archived'?true:undefined})
+ const paginate=usePages(q,search,status,sort)
  if(!data)return <main>{error||'Loading projects…'}</main>
  const current=data.projects.find(x=>x.id===id)
  if(id&&!current)return <main><a href="#/projects">Back to Projects</a><p>Project unavailable.</p></main>
@@ -102,7 +107,7 @@ export default function Projects({id,notice,dirty,search}:{id:string;notice:(s:s
  }
  const back=<a href="#/projects"><ArrowLeft size={15}/> All projects</a>
  if(editor)return <><div className="project-return"><button onClick={()=>{if(editor!=='bulk'&&!confirm('Leave the generator? Unsaved changes and outputs will be lost.'))return;launch('');refresh().catch(e=>fail(String(e)))}}>← Back to {p.name}</button></div>{editor==='bulk'?<Bulk project={workspace}/>:<Generator initialArtwork={editor.split(':')[1]} projectId={id} onNotice={notice} onDirtyChange={dirty}/>}</>
- const cards=data.projects.map(item=>({item,...contents(item,data)})).filter(({item})=>[q,search].every(v=>item.name.toLowerCase().includes(v.trim().toLowerCase()))&&(status==='All statuses'||!!item.archived===(status==='Archived'))).sort((a,b)=>sort==='Name'?a.item.name.localeCompare(b.item.name):sort==='Newest'?b.item.createdAt.localeCompare(a.item.createdAt):b.modified.localeCompare(a.modified))
+ const cards=data.projects.map(item=>({item,...contents(item,data)})).filter(({item})=>(!matching||matching.has(item.id))&&[q,search].every(v=>item.name.toLowerCase().includes(v.trim().toLowerCase()))&&(status==='All statuses'||!!item.archived===(status==='Archived'))).sort((a,b)=>sort==='Name'?a.item.name.localeCompare(b.item.name):sort==='Newest'?b.item.createdAt.localeCompare(a.item.createdAt):b.modified.localeCompare(a.modified))
  const cover=({arts:a,scenes:t,outputs:o}:ReturnType<typeof contents>)=><div className="pc-cover">{o.length?<OutputImage output={o[0]}/>:t.length?<TemplateThumbnail template={t[0]}/>:a.length?<ArtworkImage artwork={a[0]}/>:<Folder size={44} strokeWidth={1.4}/>}</div>
  const chosen=outputs.filter(o=>selected.includes(o.id))
  const linked=chosen.filter(o=>o.product&&p.links?.some(l=>l.kind==='product'&&l.store===o.product!.storeDomain.toLowerCase()&&l.id===o.product!.productId))
@@ -115,7 +120,8 @@ export default function Projects({id,notice,dirty,search}:{id:string;notice:(s:s
  <select aria-label="Status" value={status} onChange={e=>filter(e.target.value)}>{['All statuses','Active','Archived'].map(v=><option key={v}>{v}</option>)}</select>
  <select aria-label="Sort projects" value={sort} onChange={e=>order(e.target.value)}>{['Last modified','Newest','Name'].map(v=><option key={v}>{v}</option>)}</select>
  <button aria-label="Grid view" aria-pressed={!list} onClick={()=>view(false)}><LayoutGrid size={17}/></button><button aria-label="List view" aria-pressed={list} onClick={()=>view(true)}><List size={18}/></button></div>
- <div className={'pc-grid '+(list?'pc-list':'')}>{cards.map(c=><a key={c.item.id} href={'#/projects/'+c.item.id}>{cover(c)}<div><small>{c.item.archived?'Archived':'Active'} · {date(c.modified)}</small><h2>{c.item.name}</h2><p>{c.arts.length} artworks · {c.scenes.length} templates · {c.outputs.length} mockups</p></div></a>)}</div>
+ <div className={'pc-grid '+(list?'pc-list':'')}>{paginate(cards).page.map(c=><a key={c.item.id} href={'#/projects/'+c.item.id}>{cover(c)}<div><small>{c.item.archived?'Archived':'Active'} · {date(c.modified)}</small><h2>{c.item.name}</h2><p>{c.arts.length} artworks · {c.scenes.length} templates · {c.outputs.length} mockups</p></div></a>)}</div>
+ {paginate(cards).controls}
  {!cards.length&&<section className="pc-empty"><Folder size={34}/><h2>{data.projects.length?'No matching projects':'Create your first project'}</h2><p>{data.projects.length?'Try another search or status.':'Choose assets from your libraries to build a workspace.'}</p>{!data.projects.length&&<button className="button secondary" onClick={()=>ask('Create project')}>Create project</button>}</section>}</>:<>
  {back}<div className="br pc-tools"><div><h1>{p.name}</h1><p>{p.archived?'Archived':'Active'} · Modified {date(modified)}</p></div>
  <button disabled={busy} onClick={()=>run(async()=>notice(await archive(workspace,data)))}><Download size={16}/> Download ZIP</button>

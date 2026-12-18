@@ -1,3 +1,4 @@
+import {state as localStorage} from '../../persistence/state'
 export const providers = [
  {id:'shopify',name:'Shopify',category:'Commerce',description:'Import products and artwork, then publish approved mockups to product galleries.',options:['Import product artwork','Sync new products','Enable publishing after review']},
  {id:'photopea',name:'Photopea',category:'Rendering',description:'Process PSD templates and replace smart objects while preserving layer effects.',options:['Inspect layers on upload','Use for batch rendering']},

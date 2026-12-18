@@ -1,3 +1,4 @@
+import {state as localStorage} from '../../persistence/state'
 import {useEffect,useRef,useState} from 'react'
 import {Plus,RefreshCw,Settings2,X,Search} from 'lucide-react'
 import Logo from './Logo'
@@ -29,7 +30,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
   try{
    if(p.id==='shopify')listDomains(Object.keys(localStorage).filter(k=>k.startsWith('integration:shopify:')).map(k=>k.slice('integration:shopify:'.length)))
    configure(a?.settings||preferences(p))
-  }catch{configure({});fail('Unable to read local preferences.')}
+  }catch{configure({});fail('Unable to read workspace preferences.')}
  }
  function close(){if(!busy)select(undefined)}
  async function execute(action:Request['action']){
@@ -43,7 +44,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
    if(action==='configure'&&!account){
     localStorage.setItem('integration:'+p.id+':'+(name||''),JSON.stringify(settings))
     if(name)listDomains(old=>[...new Set([...old,name])])
-    note('Preferences saved in this browser. No account was connected.')
+    note('Preferences saved in this workspace. No account was connected.')
     return
    }
    if(!state?.enabled)throw Error('Connection service is unavailable.')

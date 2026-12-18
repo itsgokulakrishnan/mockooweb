@@ -13,7 +13,7 @@ describe('Template Studio workflow',()=>{
  it('applies placement to multiple selected objects and restores a saved draft',async()=>{
   const {user,unmount}=await setup();await user.click(screen.getByLabelText('Replace Your artwork 01'));await user.click(screen.getByLabelText('Replace Your artwork 02'));
   await user.selectOptions(screen.getByLabelText('Artwork fitting'),'Contain');fireEvent.change(screen.getByLabelText('Artwork position X'),{target:{value:'12'}});fireEvent.change(screen.getByLabelText('Artwork rotation'),{target:{value:'20'}});
-  await user.click(screen.getByRole('button',{name:'Save Draft'}));await waitFor(()=>expect(notice).toHaveBeenCalledWith('Draft saved in this browser.'));
+  await user.click(screen.getByRole('button',{name:'Save Draft'}));await waitFor(()=>expect(notice).toHaveBeenCalledWith('Draft saved in this workspace.'));
   const saved=await templateRepository.get('sample-3');expect(saved?.template.studioDraft?.placements['artwork-1']).toMatchObject({fit:'Contain',x:12,rotation:20});expect(saved?.template.studioDraft?.placements['artwork-2']).toMatchObject({fit:'Contain',x:12,rotation:20});
   unmount();await setup();expect((screen.getByLabelText('Artwork fitting') as HTMLSelectElement).value).toBe('Contain');expect((screen.getByLabelText('Replace Your artwork 02') as HTMLInputElement).checked).toBe(true);
  });
@@ -30,7 +30,7 @@ describe('Template Studio workflow',()=>{
   await templateRepository.add({...sampleTemplates[0],id:'uploaded',name:'Uploaded PSD',sample:false,scene:null,smartObjectCount:null,detection:'pending'},new Blob(['source']));
   const {user}=await setup('uploaded');expect(screen.getByText('Layers not detected')).toBeTruthy();expect(screen.queryByLabelText('Replace Your artwork 01')).toBeNull();
   await user.click(screen.getByRole('button',{name:'Detect PSD layers'}));expect(await screen.findByText(/PSD layer detection requires a connected Photopea renderer/)).toBeTruthy();
-  await user.click(screen.getByRole('button',{name:'Save Draft'}));await waitFor(()=>expect(notice).toHaveBeenCalledWith('Draft saved in this browser.'));expect((await templateRepository.get('uploaded'))?.file?.size).toBe(6);
+  await user.click(screen.getByRole('button',{name:'Save Draft'}));await waitFor(()=>expect(notice).toHaveBeenCalledWith('Draft saved in this workspace.'));expect((await templateRepository.get('uploaded'))?.file?.size).toBe(6);
  });
  it('validates artwork and exposes zoom, visibility and output controls',async()=>{
   const {user}=await setup();await user.upload(screen.getByLabelText('Upload sample artwork'),new File(['abc'],'bad.txt',{type:'text/plain'}));expect(await screen.findByText('Choose a PNG, JPEG, or WebP image.')).toBeTruthy();
@@ -49,3 +49,16 @@ describe('Configuration and rendering boundaries',()=>{
   const frame={} as Window;expect(isPhotopeaMessage({origin:'https://www.photopea.com',source:frame} as MessageEvent,frame)).toBe(true);expect(isPhotopeaMessage({origin:'https://other.example',source:frame} as MessageEvent,frame)).toBe(false);expect(isPhotopeaMessage({origin:'https://www.photopea.com',source:{}} as MessageEvent,frame)).toBe(false);
  });
 });
+
+it('rejects a replacement hidden by its layer or parent unless explicitly shown',()=>{
+ const doc=getStudioDocument(sampleTemplates[0]),config=initialConfig(sampleTemplates[0])
+ doc.source='photopea'
+ const group=doc.layers[0],target=group.children![0]
+ config.targetIds=[target.id]
+ target.visible=false
+ expect(validateConfig(config,doc,'save').join(' ')).toContain('parent groups')
+ config.visibility[target.id]=true
+ expect(validateConfig(config,doc,'save')).toEqual([])
+ config.visibility[group.id]=false
+ expect(validateConfig(config,doc,'save').join(' ')).toContain('parent groups')
+})

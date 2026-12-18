@@ -1,8 +1,13 @@
+import {bytesOf,type ImageFile} from '../../persistence/files'
 import { useEffect, useState } from 'react';
 import { ArrowDownToLine, Check, Image, LoaderCircle, RefreshCw, Save, ShoppingBag, XCircle } from 'lucide-react';
 import type { GeneratedMockup, GenerationJob } from './model';
-export function useBlobUrl(blob?:Blob){const [url,setUrl]=useState('');useEffect(()=>{if(!blob){setUrl('');return}const url=URL.createObjectURL(blob);setUrl(url);return()=>URL.revokeObjectURL(url)},[blob]);return url}
-export function OutputImage({output}:{output:GeneratedMockup}){const url=useBlobUrl(output.blob);return url?<img src={url} alt={`Generated ${output.artworkName} in ${output.templateName}`}/>:null}
+export function useBlobUrl(blob?:ImageFile){const [url,setUrl]=useState('');useEffect(()=>{setUrl('')
+ if(!blob)return
+ let live=true,src=''
+ bytesOf(blob).then(file=>{if(live){src=URL.createObjectURL(file);setUrl(src)}}).catch(()=>{if(live)setUrl('error')})
+ return ()=>{live=false;if(src)URL.revokeObjectURL(src)}},[blob]);return url}
+export function OutputImage({output}:{output:GeneratedMockup}){const url=useBlobUrl(output.blob);return url==="error"?<span role="alert">Preview unavailable</span>:url?<img src={url} alt={`Generated ${output.artworkName} in ${output.templateName}`}/>:null}
 export default function OutputPanel({outputs,jobs,selected,savedIds,running,onToggle,onDownload,onZip,onSave,onPublish,onRetry}:{outputs:GeneratedMockup[];jobs:GenerationJob[];selected:Set<string>;savedIds:Set<string>;running:boolean;onToggle:(id:string)=>void;onDownload:(output:GeneratedMockup)=>void;onZip:()=>void;onSave:()=>void;onPublish:()=>void;onRetry:(templateIds:string[])=>void}){
  const failures=jobs.filter(j=>j.status==='failed'||j.status==='cancelled');
  return <section className="generator-outputs"><div className="generator-output-heading"><div><h2>Your generated mockups <span>{outputs.length}</span></h2><p>Real render outputs. Ready to save, download, or review for your store.</p></div><div className="generator-output-actions"><button className="text-button" disabled={!selected.size||running} onClick={onSave}><Save size={13}/>Save selected</button><button className="text-button" disabled={!outputs.length||running} onClick={onZip}><ArrowDownToLine size={13}/>Download all ZIP</button><button className="text-button" onClick={onPublish} disabled={running}><ShoppingBag size={13}/>Publish to Shopify</button></div></div>

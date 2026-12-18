@@ -1,3 +1,4 @@
+import {account,hosted} from '../../persistence/supabase'
 export const routes=['sign-in','sign-up','forgot-password','reset-password','verify-email'] as const
 export type Page=typeof routes[number]
 export type Action=Page|'resend'|'google'|'sign-out'
@@ -23,7 +24,7 @@ async function request(path:string,signal:AbortSignal,fields?:Record<string,stri
  if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('Unable to reach the account service. Please try again.')
  return response.json()
 }
-export const auth:Auth={
+export const auth:Auth=hosted?account:{
  enabled,
  async session(signal){
   const data=await request('session',signal)

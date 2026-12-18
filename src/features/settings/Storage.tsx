@@ -7,9 +7,9 @@ import {artworkSize} from '../artworks/types'
 
 async function usage(){
  const [assets,templates,{outputs},cache]=await Promise.all([art.list(),psd.list(),generated.load(),art.previewCache()])
- const originals=await Promise.all(templates.filter(t=>!t.sample).map(t=>psd.get(t.id)))
+ const originals=templates.filter(t=>!t.sample)
  const copies=await findCopies(outputs)
- const sizes=[originals.reduce((n,t)=>n+(t?.file?.size||0),0),assets.artworks.reduce((n,a)=>n+a.size,0),outputs.reduce((n,o)=>n+o.blob.size,0),cache]
+ const sizes=[originals.reduce((n,t)=>n+t.fileSize,0),assets.artworks.reduce((n,a)=>n+a.size,0),outputs.reduce((n,o)=>n+o.blob.size,0),cache]
  return {sizes,total:sizes.reduce((a,b)=>a+b,0),copies}
 }
 export default function Storage(){
@@ -20,8 +20,8 @@ export default function Storage(){
  }
  useEffect(()=>{void load()},[])
  if(error)return <p role="alert">{error} <button type="button" onClick={()=>load()}>Retry</button></p>
- if(!stats)return <p>Measuring local files…</p>
- return <><h3>{artworkSize(stats.total)} in this browser</h3>
+ if(!stats)return <p>Measuring workspace files…</p>
+ return <><h3>{artworkSize(stats.total)} in this workspace</h3>
  <div className="pref-bar">{stats.sizes.map((n,i)=><span key={i} style={{width:n/Math.max(1,stats.total)*100+'%'}}/>)}</div>
  {['PSD templates','Original artworks','Generated mockups','Cached previews'].map((label,i)=><div className="pref-size" key={label}><span>{label}</span>{artworkSize(stats.sizes[i])}</div>)}
  <p>File sizes exclude database overhead and sample PSD scenes. Cleaning previews keeps originals and uses them for future previews.</p>

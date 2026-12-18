@@ -1,3 +1,4 @@
+import {download} from '../../persistence/client'
 import {watermark,read} from '../settings/preferences'
 import type { Artwork } from '../artworks/types';
 import { artworkRepository } from '../artworks/repository';
@@ -17,12 +18,12 @@ export async function renderMockup(request:{artwork:Artwork;template:LibraryTemp
  if(!renderer.connected)throw new Error('Photopea is not connected. No PSD render was performed. Connect the rendering adapter, then retry.');
  const {artwork,template,settings}=request;const exportErrors=validateExport(settings);if(exportErrors.length)throw new Error(exportErrors.join(' '));
  if(template.sample)throw new Error('This is a sample scene without an original PSD. Choose a configured, uploaded template.');
- const source=await templateRepository.get(template.id);if(!source?.file)throw new Error('The original PSD is missing. Upload or restore this template.');
+ const source=template.revisionFile?{template,file:await download(template.revisionFile)}:await templateRepository.get(template.id);if(!source?.file)throw new Error('The original PSD is missing. Upload or restore this template.');
  if(source.template.updatedAt!==template.updatedAt)throw new Error('This template changed. Refresh the generator and review its configuration.');
  if(!source.template.studioConfig||getStudioDocument(source.template).source!=='photopea'||source.template.detection!=='complete')throw new Error('Configure this template and detect its real PSD layers in Template Studio before rendering.');
- const live=(await artworkRepository.list()).artworks.find(a=>a.id===artwork.id);if(!live||live.hash!==artwork.hash)throw new Error('The original artwork changed or was deleted. Select it again before rendering.');
+ const live=artwork.revisionFile?artwork:(await artworkRepository.list()).artworks.find(a=>a.id===artwork.id);if(!live||live.hash!==artwork.hash)throw new Error('The original artwork changed or was deleted. Select it again before rendering.');
  const config=structuredClone(request.config);config.output={...config.output,format:settings.format,quality:settings.quality,width:settings.size==='source'?template.width:settings.width,height:settings.size==='source'?template.height:settings.height};
- config.artwork={name:artwork.name,dataUrl:await blobDataUrl(await artworkRepository.original(artwork.id)),width:artwork.width,height:artwork.height};
+ config.artwork={name:artwork.name,dataUrl:await blobDataUrl(artwork.revisionFile?await download(artwork.revisionFile):await artworkRepository.original(artwork.id)),width:artwork.width,height:artwork.height};
  const errors=validateConfig(config,getStudioDocument(source.template),'render');if(errors.length)throw new Error(errors.join(' '));
  signal.throwIfAborted();
  const retries=read().retries

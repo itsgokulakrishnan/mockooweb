@@ -46,7 +46,7 @@ export function matches(row:Row,templates:LibraryTemplate[]){
 }
 
 // The publisher must also enforce these keys against the remote gallery across devices.
-export async function uploadKeys(images:Blob[],shop:string,productId:string){
+export async function uploadKeys(images:import('../../persistence/files').ImageFile[],shop:string,productId:string){
  const keys:string[]=[]
  for(const blob of images){
   const hash=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())

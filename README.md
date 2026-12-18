@@ -1,63 +1,111 @@
 # Mockoo
 
-A responsive SaaS dashboard for a PSD mockup generation workspace, built with React, TypeScript, Vite, and Lucide icons.
+Mockoo manages artwork, PSD templates, mockup projects and render outputs.
+The React client uses a same-origin Node API backed by PostgreSQL and private files.
 
-## Run locally
+## Local development
+
+Use Node 22.18 or later and run the following commands from the repository root.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-## Production build
+Open the loopback URL printed by Vite. With Supabase variables unset, Vite
+runs a single-user API with embedded PostgreSQL (PGlite). Every browser on
+the same computer accessing this server shares one development owner.
+Keep it on loopback. Run only one process per data directory.
+
+The default data directory is `.mockoo/`. Override it with `MOCKOO_DATA`
+pointing outside the source tree. To back up local data, stop the server and
+copy the whole directory, including PostgreSQL and all workspace folders.
+Use the same directory after a restart.
+
+On first local use, a browser supporting IndexedDB database enumeration
+can import prior libraries, project data and preferences from that same
+origin. Open the original browser profile and origin first. The import
+keeps the browser copies and skips unused demo assets. It runs once per
+local workspace. Hosted workspaces never auto-import browser data.
+A fresh library starts empty. Samples are optional during onboarding.
+
+## Supabase deployment
+
+1. Create a dedicated Supabase project. Create a private Storage bucket named
+   `mockoo` and configure file limits to accommodate your PSDs. The API accepts
+   up to 100 MiB per binary upload and 16 MiB per metadata request.
+2. Use `.env.example` as a variable list. Supply `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_PUBLISHABLE_KEY` at build time. Set `SUPABASE_URL` to the
+   same project and supply `SUPABASE_SERVICE_ROLE_KEY` and `DATABASE_URL`
+   only to the server. Use the direct or session-pooler PostgreSQL URL
+   with TLS verification. Set `NODE_EXTRA_CA_CERTS` if your environment needs
+   the project's CA. Keep credentials out of git, logs and the Vite bundle.
+3. Enable email verification and configure site and redirect URLs for the
+   deployed origin. For the custom recovery form, use
+   `{{ .SiteURL }}/#/reset-password?token={{ .TokenHash }}` in the recovery
+   email. For custom email verification use
+   `{{ .SiteURL }}/#/verify-email?token={{ .TokenHash }}`.
+   Enable Google in Supabase Auth to use Google sign-in.
+4. Run `npm run build` and serve `dist/` over HTTPS. Start the API with
+   `npm start` using runtime environment variables. It listens on loopback
+   port 3001 by default. Proxy `/api/data/` to it on the same host, preserving
+   the Host, Origin and Authorization headers and the complete request path.
+   Allow enough proxy body size for uploads. Vite preview alone serves static files.
+5. The API runs SQL files in `supabase/migrations/` on first authenticated
+   access, tracking applied filenames in `public.mockoo_migrations`.
+   Use this runner exclusively. The connection role needs schema and role
+   creation rights and permission to assume `mockoo_app`. Keep the `mockoo`
+   schema private. Do not expose it through PostgREST.
+6. A verified account gets a personal workspace. To share one, an administrator
+   can add a row to `mockoo.memberships` using the existing workspace and user
+   UUIDs and the role `editor` or `viewer`. The second user must have signed in
+   once. Refresh to see the workspace selector. Only owners can change workspace
+   defaults and integration configuration. Personal preferences have a separate
+   user policy. The API verifies the access token, sets the transaction actor,
+   checks membership and executes application queries under the restricted role.
+
+## Persistence and rendering
+
+The database stores indexed metadata, version history and workspace-scoped
+relationships. Files are addressed by SHA-256 within each workspace. Local
+files and Supabase Storage use the same reference format. SQL writes in a
+batch commit together. Binary uploads precede the transaction. Back up the
+database and file store together. Soft deletion and replacement retain
+source revisions for regeneration. Storage figures describe active library
+entries. Orphaned uploads and historical revisions have no automatic garbage
+collector.
+
+Metadata reads use bounded SQL pages. The dashboard queries live totals.
+Library search can request matching IDs from PostgreSQL. Joined filters,
+sorting, selection across pages and display pagination also use loaded
+metadata. Project and library views fetch saved output bytes on demand.
+Job history records status changes. Rendering still runs in the browser.
+See the [Photopea workflow](src/features/studio/README.md). Shopify sync and
+publishing require a connected provider service. Stored preferences alone
+do not establish a connection.
+
+## Checks
 
 ```sh
 npm run build
-npm run preview
+npm test -- --maxWorkers=2
+npm run test:db
 ```
 
-## Scope
+The database test uses a temporary PostgreSQL directory and checks role
+policies, cross-workspace isolation, relational integrity, rollback, search,
+pagination, file retrieval and reopening the database. For Chrome tests,
+install Chrome and use a
+separate empty data directory. These tests create real records.
 
-The Dashboard, Templates Library, Template Studio, Artwork Library, Mockup Generator, and responsive application shell are implemented. Navigate directly to `/#/templates` or use the Templates sidebar item. Other planned pages show a future-page dialog. Search filters mockups and templates. Generation dialogs accept artwork and add in-memory demo queue entries. Template selection, notifications, mockup previews, and mobile navigation are interactive.
+```sh
+MOCKOO_DATA="$(mktemp -d)" npm run dev -- --port 5182 --strictPort
+```
 
-All workspace metrics, Shopify status, and activity are sample data. Preview images are original CSS product illustrations, not PSD-rendered outputs. Files remain local and are never sent to a server. Queue entries reset on reload. The Shopify dialog can store a store domain locally; it does not authenticate or sync.
+In a second terminal run the following commands.
 
-## Integration boundaries
-
-- `src/data/dashboard.ts`: typed sample records for mockups and generation jobs.
-- `src/services/generation.ts`: asynchronous generation service contract, ready to replace with an authenticated backend API.
-- `src/components/ProductPreview.tsx`: reusable illustration component; replace with rendered image assets when available.
-- `src/App.tsx`: application shell, dashboard, and dialogs.
-- `src/styles.css`: shared tokens, reusable UI styles, and responsive breakpoints.
-
-Future backend work should implement PSD template ingestion, artwork storage, durable job processing and progress updates, Shopify OAuth, and secure server-side credentials. No integration secrets belong in client code.
-
-## Templates Library
-
-The library includes visual grid/list layouts, search, sorting, category/orientation/status filters, preview details, rename, duplicate, original-file download, delete confirmation, and bulk duplication, categorization, and deletion. Both file-picker and drag-and-drop imports are supported. Loading, storage-error, empty-library, and no-results states are included.
-
-Template metadata and uploaded PSD originals persist in IndexedDB in the current browser. Nine sample templates are seeded once; an intentionally emptied library stays empty. Clearing browser storage removes local templates. Samples use original SVG/CSS illustrations and do not include downloadable PSD source files.
-
-Imports validate the extension, size limit (100 MB), PSD signature/version, reserved header fields, dimensions, channels, bit depth, and color mode. Progress reflects local file reading and saving, not network upload. This is header validation, not full PSD layer parsing. Imported templates remain **Configuration Required**, with detection and previews pending. Configure now opens Template Studio at `/#/templates/:id`.
-
-The `src/features/templates/` module separates types, sample data, header parsing, IndexedDB persistence, preview components, and the library page. `rendering.ts` defines future smart object detection, artwork replacement, and Shopify matching service contracts. No backend integration is simulated.
-
-Run `npm test` for PSD validation and library interaction/persistence tests. Browser layout verification requires a connected browser; the automated UI tests use jsdom.
-
-## Template Studio
-
-Configure any library template to open a three-panel editor. The editor includes example/real layer capability separation, multiple artwork targets, image upload, fitting and transforms, supported color and visibility controls, Shopify matching rules, output settings, and locally persisted drafts/configurations. Original and generated views remain distinct.
-
-Photopea is not connected by default: no layers are invented for uploaded files, and no successful render is simulated. Sample templates let you explore placement with labeled illustrations. See [the Studio integration guide](src/features/studio/README.md) for the rendering adapter contract and source-preservation requirements.
-
-## Artwork Library
-
-Open `/#/artworks` to browse original artwork assets in grid or list view, upload single or multiple images, search product names/SKUs, filter by dimensions and organization, and manage folders and collections. Original bytes persist separately from thumbnails. Exact duplicates are skipped; replacement preserves product links and marks local overrides.
-
-Template matching gives dimension-based suggestions and clearly labels unverified canvas estimates. Generate Mockups saves a local selection draft; actual rendering is outside this page's scope. Shopify import preferences can be saved, but importing and automatic synchronization remain disconnected. See the [Artwork Library guide](src/features/artworks/README.md) for storage, matching, and future sync boundaries.
-
-## Mockup Generator
-
-Open `/#/generator` or choose Mockup Generator in the sidebar. Select or upload original artwork, browse imported Shopify product artwork, pick multiple templates, adjust each scene, and configure exports. The page includes progress/failure/retry states, project/library saving for real outputs, individual/ZIP downloads, and an ordered Shopify publishing review. Drafts persist locally.
-
-Photopea rendering and Shopify publishing adapters remain disconnected. The page never substitutes a layout preview for an actual generated image. Source/configuration validation and decoded-output verification are enforced at the rendering boundary. See the [generator guide](src/features/generator/README.md) for workflow, persistence, and integration contracts.
+```sh
+export MOCKOO_TEST_URL=http://127.0.0.1:5182
+node tests/live/database.cjs
+MOCKOO_OAK=1 node tests/live/workflow.cjs
+```

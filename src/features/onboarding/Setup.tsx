@@ -1,3 +1,4 @@
+import {state as localStorage} from '../../persistence/state'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,Check,Frame,Layers,Package,Shirt,ShoppingBag,Shapes} from 'lucide-react'
 import ArtworkLibrary from '../artworks/ArtworkLibrary'
@@ -28,7 +29,7 @@ export default function Setup({initial,user,apply,exit,dirty}:{initial:Progress;
  const n=p.step
  function persist(value:Progress){
  try{localStorage.setItem(storageKey(user),JSON.stringify(value));confirmSave(true);return true}
- catch{confirmSave(false);fail('Unable to save progress. Check browser storage.');return false}
+ catch{confirmSave(false);fail('Unable to save progress. Check your connection.');return false}
  }
  useEffect(()=>{persist(p)},[p,user])
  useEffect(()=>{document.title=steps[n][0]+' · Mockoo';document.documentElement.scrollTop=0;return ()=>track(false)},[n,track])
@@ -47,7 +48,7 @@ export default function Setup({initial,user,apply,exit,dirty}:{initial:Progress;
  if(n===0){
  if(!p.name.trim())return fail('Enter a workspace name.')
  const value={...read(),name:p.name.trim()}
- try{localStorage.setItem(key,JSON.stringify(value));apply(value)}catch{return fail('Unable to save the workspace. Check browser storage.')}
+ try{localStorage.setItem(key,JSON.stringify(value));apply(value)}catch{return fail('Unable to save the workspace. Check your connection.')}
  }
  if(n===1&&!p.usage)return fail('Choose your primary use or skip this step.')
  if(n===2&&!p.template)return fail('Choose a template or skip this step.')
