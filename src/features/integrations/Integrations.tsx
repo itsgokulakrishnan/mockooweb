@@ -91,12 +91,12 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
  if(!items.length)return null
  return <section key={section}><h2>{section}</h2><div className="in-grid">{items.map(p=>{
  const s=states[p.id],accounts=s?.accounts||[],connected=accounts.filter(a=>a.status==='connected')
- const status=s===undefined?'Checking…':s===null?'Status unavailable':connected.length?'Connected'+(connected.length>1?' · '+connected.length:''):accounts.length?'Reconnect required':planned(p)?'Planned':s.enabled?'Not connected':'Setup required'
+ const status=p.id==='photopea'&&!s?.enabled?'On demand':s===undefined?'Checking…':s===null?'Status unavailable':connected.length?'Connected'+(connected.length>1?' · '+connected.length:''):accounts.length?'Reconnect required':planned(p)?'Planned':s.enabled?'Not connected':'Setup required'
  return <article key={p.id}><div className="in-row"><Logo id={p.id}/><span className={'in-status '+(connected.length?'online':!planned(p)&&s&&!s.enabled?'setup':'')}>{status}</span></div>
  <h3>{p.name}</h3><p>{p.description}</p>
  {accounts.map(a=><button key={a.id} className="in-account" onClick={()=>setup(p,a)}>{a.label}<span>{a.status==='expired'?'Reconnect':'Manage'}</span></button>)}
  <footer>{s===null?<button className="button secondary" onClick={()=>reload(n=>n+1)}>Retry</button>:<>
- {(!accounts.length||p.id==='shopify')&&<button className="button secondary" disabled={!s||planned(p)} onClick={()=>setup(p)}><Plus size={14}/>{accounts.length?'Add store':'Connect'}</button>}
+ {(p.id!=='photopea'||s?.enabled)&&(!accounts.length||p.id==='shopify')&&<button className="button secondary" disabled={!s||planned(p)} onClick={()=>setup(p)}><Plus size={14}/>{accounts.length?'Add store':'Connect'}</button>}
  <button disabled={!s} onClick={()=>setup(p,accounts[0])}><Settings2 size={15}/> {accounts.length?'Settings':'Configure'}</button></>}</footer></article>
  })}</div></section>
  })}
@@ -104,7 +104,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
  <dialog ref={dialog} aria-labelledby="integration-title" onCancel={e=>busy?e.preventDefault():close()}>
  {provider&&<><div className="in-row"><Logo id={provider.id}/><h2 id="integration-title">{provider.name}</h2><button aria-label="Close" disabled={busy} onClick={close}><X size={18}/></button></div>
  <p>{account?.label||provider.description}</p>
- {!state?.enabled&&<p className="in-note">{planned(provider)?'Planned integration. You can prepare preferences now.':shop?'Shopify authorization requires a configured connection service. Save preferences for each store below.':'The Photopea rendering adapter is unavailable. Layout previews remain available in Template Studio.'}</p>}
+ {!state?.enabled&&<p className="in-note">{planned(provider)?'Planned integration. You can prepare preferences now.':shop?'Shopify authorization requires a configured connection service. Save preferences for each store below.':'Template Studio and Mockup Generator open Photopea on demand. No account connection is required.'}</p>}
  <fieldset disabled={busy}>
  {shop&&!account&&<label className="in-domain">Store domain<input list="saved-stores" placeholder="studio.myshopify.com" value={domain} onChange={e=>{const value=e.target.value.trim().toLowerCase();store(value);note('');fail('');try{configure(preferences(provider,value))}catch{configure({})}}}/><datalist id="saved-stores">{savedDomains.map(d=><option value={d} key={d}/>)}</datalist></label>}
  {provider.options.map(option=><label key={option}><input type="checkbox" checked={!!settings[option]} onChange={e=>{configure({...settings,[option]:e.target.checked});note('')}}/>{option}</label>)}

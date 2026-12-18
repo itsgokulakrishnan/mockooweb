@@ -3,12 +3,12 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import TemplateStudio from '../src/features/studio/TemplateStudio';
 import { getStudioDocument, initialConfig, validateConfig } from '../src/features/studio/model';
-import { photopeaRenderer, isPhotopeaMessage } from '../src/features/studio/renderer';
+import { offlineRenderer as photopeaRenderer, isPhotopeaMessage } from '../src/features/studio/renderer';
 import { templateRepository } from '../src/features/templates/repository';
 import { sampleTemplates } from '../src/features/templates/sampleData';
 const notice=vi.fn(),dirty=vi.fn(),back=vi.fn();
 beforeEach(async()=>{await templateRepository.list();for(const t of sampleTemplates)await templateRepository.add(t);notice.mockReset();dirty.mockReset();back.mockReset()});
-async function setup(id='sample-3') {const user=userEvent.setup({applyAccept:false});const mounted=render(<TemplateStudio templateId={id} onBack={back} onNotice={notice} onDirtyChange={dirty}/>);await screen.findByRole('heading',{name:id==='sample-3'?'A space to create':'Uploaded PSD'});return {user,...mounted}}
+async function setup(id='sample-3') {const user=userEvent.setup({applyAccept:false});const mounted=render(<TemplateStudio renderer={photopeaRenderer} templateId={id} onBack={back} onNotice={notice} onDirtyChange={dirty}/>);await screen.findByRole('heading',{name:id==='sample-3'?'A space to create':'Uploaded PSD'});return {user,...mounted}}
 describe('Template Studio workflow',()=>{
  it('applies placement to multiple selected objects and restores a saved draft',async()=>{
   const {user,unmount}=await setup();await user.click(screen.getByLabelText('Replace Your artwork 01'));await user.click(screen.getByLabelText('Replace Your artwork 02'));

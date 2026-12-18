@@ -1,6 +1,6 @@
 import type { Category, LibraryTemplate, Orientation } from '../templates/types';
 export type FitMode = 'Cover'|'Contain'|'Stretch'|'Original Size';
-export type PsdLayer = {id:string; name:string; kind:'group'|'smart-object'|'pixel'|'fill'|'effect'; visible:boolean; editableVisibility:boolean; editableColor?:boolean; bounds?:{x:number;y:number;width:number;height:number}; children?:PsdLayer[]};
+export type PsdLayer = {contentSize?:{width:number;height:number};id:string; name:string; kind:'group'|'smart-object'|'pixel'|'fill'|'effect'; visible:boolean; editableVisibility:boolean; editableColor?:boolean; bounds?:{x:number;y:number;width:number;height:number}; children?:PsdLayer[]};
 export interface StudioDocument {source:'sample'|'photopea'; layers:PsdLayer[]; originalPreviewUrl?:string}
 export interface Placement {alignment?:string;fit:FitMode;x:number;y:number;scale:number;rotation:number}
 export interface StudioConfig {

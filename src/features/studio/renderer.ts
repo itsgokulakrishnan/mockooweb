@@ -7,10 +7,7 @@ export interface PsdRenderer {
  render(request:{source:Blob;config:StudioConfig;preserveOriginalDocument:true},onProgress:(progress:RenderProgress)=>void,signal:AbortSignal):Promise<RenderResult>;
 }
 export class RenderingUnavailableError extends Error {constructor(){super('Photopea rendering is not connected. Your configuration is saved locally; no PSD has been rendered.');this.name='RenderingUnavailableError'}}
-export const photopeaRenderer:PsdRenderer={connected:false,async inspect(){throw new RenderingUnavailableError()},async render(){throw new RenderingUnavailableError()}};
-// A future Photopea host must implement this adapter using verified layer paths and
-// smart-object content replacement, never flatten/rebuild the source scene. Rendering
-// cannot be inferred from the iframe's "done" message; require a decoded image binary.
-export const PHOTOPEA_ORIGIN='https://www.photopea.com';
-export function isPhotopeaMessage(event:MessageEvent,frame:Window|null):boolean{return !!frame&&event.origin===PHOTOPEA_ORIGIN&&event.source===frame}
+export const offlineRenderer:PsdRenderer={connected:false,async inspect(){throw new RenderingUnavailableError()},async render(){throw new RenderingUnavailableError()}};
+export {photopea as photopeaRenderer} from './photopea'
+export {PHOTOPEA_ORIGIN,isPhotopeaMessage} from './bridge'
 export function configFingerprint(config:StudioConfig):string {const {savedAt:_,...values}=config;return JSON.stringify(values)}

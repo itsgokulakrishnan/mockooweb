@@ -15,7 +15,7 @@ The generator lives at `/#/generator` and is opened by the sidebar and Dashboard
 
 ## No simulated integrations
 
-`photopeaRenderer` and `shopifyMockupPublisher` are disconnected by default. No Photopea iframe is mounted and no Shopify request is sent. Sample scenes lack real PSD source and cannot generate outputs even if a renderer is attached. Test fixtures may inject isolated adapters; those mocks are never shipped as production integrations.
+Photopea opens on demand for individual PSD rendering. Shopify publishing is disconnected by default. Sample scenes lack real PSD source and cannot generate outputs even if a renderer is attached. Test fixtures may inject isolated adapters; those mocks are never shipped as production integrations.
 
 Before calling a connected renderer, `renderMockup` validates the original artwork hash, current template revision, source PSD blob, real detected layer document, saved Studio configuration, replacement targets, and export settings. It always requests `preserveOriginalDocument: true`. Results must have the requested MIME type and binary signature, match the request configuration fingerprint, decode as an image, and have the requested output dimensions. Only then are they exposed as actual generated files.
 

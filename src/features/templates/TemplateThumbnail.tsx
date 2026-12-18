@@ -4,6 +4,7 @@ import ProductPreview from '../../components/ProductPreview';
 import type { LibraryTemplate } from './types';
 export default function TemplateThumbnail({template,frameColor,backgroundColor}:{template:LibraryTemplate;frameColor?:string;backgroundColor?:string}) {
  const uid=useId().replaceAll(':','');
+ if(template.studioDocument?.originalPreviewUrl)return <img src={template.studioDocument.originalPreviewUrl} alt={template.name} style={{width:'100%',height:'100%',objectFit:'contain'}}/>
  if(template.scene===null) return <div className="template-unrendered"><FileImage size={34} strokeWidth={1}/><span>PSD preview pending</span><small>Available after configuration</small></div>;
  if(template.scene===5) return <div className="template-product-scene"><ProductPreview kind="tote"/></div>;
  const scene=template.scene, bedroom=scene===1||scene===7, office=scene===2, gallery=scene===3||scene===8, canvas=scene===4;
