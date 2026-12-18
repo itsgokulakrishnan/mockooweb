@@ -1,0 +1,21 @@
+.sp>.br{margin-top:12px}
+.sp .bscroll{border:1px solid var(--border);border-radius:12px;max-height:65vh}
+.sp .bscroll th:first-child{min-width:275px}
+.sp .bscroll th:not(:first-child),.sp .bscroll td{min-width:86px;padding:12px 6px}
+.sp .bscroll .sp-product{display:flex;align-items:center;width:auto;height:auto;gap:12px;background:white;margin:0}
+.sp .sp-product a{gap:12px;text-align:left}
+.sp .sp-product b{font-size:12px;font-weight:600}
+.sp .sp-product small{display:block;margin:2px 0;font-weight:400}
+.sp .sp-product a:hover{color:var(--purple)}
+.sp .sp-img,.sp .sp-product .sp-img{height:210px;display:grid;place-items:center;overflow:hidden;background:#f6f5f5;border-radius:8px}
+.sp .sp-product .sp-img{height:58px;width:48px;margin:0;flex-shrink:0}
+.sp .sp-img img,.sp .pc-cover img{width:100%;height:100%;object-fit:contain;min-height:0}
+.sp .pc-cover{margin-bottom:12px}
+.sp .bsources .pc-cover{height:320px}
+.sp .br label,.sp td label{display:inline-flex;align-items:center;gap:5px}
+.sp .br select{max-width:100%;font-size:12px}
+.sp .pc-tools label{min-width:200px}
+.sp .pc-grid{margin-bottom:15px}
+.sp dialog label{cursor:pointer}
+.sp .br small{font-weight:400}
+@media(max-width:640px){.sp .bscroll th:first-child{position:static;min-width:205px}.sp .br select{flex:1;min-width:120px}.sp .br select[aria-label="Shopify store"]{flex-basis:100%}}

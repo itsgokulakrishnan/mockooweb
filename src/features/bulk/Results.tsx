@@ -1,3 +1,4 @@
+import {uploadKeys} from '../products/catalog'
 import {generatorRepository as repo} from '../generator/repository'
 import {useState} from 'react'
 import {buildZip,downloadBlob} from '../generator/zip'
@@ -19,12 +20,18 @@ export default function Results({outputs,disabled,onSync}:{onSync?:()=>void;outp
  const ids=list.map(o=>o.id)
  set(true)
  try{if(localStorage.getItem(key))throw Error('Already submitted. Check Shopify before submitting again.')
+ const keys=await uploadKeys(list.map(o=>o.blob),product.storeDomain,product.productId)
+ const saved=(await repo.load()).outputs.filter(o=>o.product?.storeDomain===product.storeDomain&&o.product?.productId===product.productId&&o.sync==='Published')
+ for(const o of saved)if(keys.includes((await uploadKeys([o.blob],product.storeDomain,product.productId))[0]))throw Error('An identical image has already been published to this product.')
+ if(keys.some(k=>localStorage.getItem('upload-'+k)))throw Error('Image already submitted. Check Shopify before retrying.')
+ keys.forEach(k=>localStorage.setItem('upload-'+k,'pending'))
  localStorage.setItem(key,'pending')
  attempted=true
  const r=await shop.publish({product,placement,images:list.map((o,i)=>({outputId:o.id,filename:o.filename,blob:o.blob,altText:o.artworkName,position:i+1}))},new AbortController().signal)
  if(r.productId!==product.productId||r.storeDomain!==product.storeDomain||r.mediaIds.length!==list.length||r.mediaIds.some(id=>!id)||new Set(r.mediaIds).size!==ids.length)throw Error('Incomplete receipt. Check Shopify.')
  await repo.editOutputs(ids,o=>({...o,sync:'Published',mediaId:r.mediaIds[ids.indexOf(o.id)]}))
  attempted=false
+ keys.forEach((k,i)=>localStorage.setItem('upload-'+k,r.mediaIds[i]))
  localStorage.setItem(key,JSON.stringify(r));note('Published to '+product.name)
  }catch(e){if(attempted)await repo.editOutputs(ids,o=>({...o,sync:'Sync Failed'})).catch(()=>{});note(String(e))}finally{set(false);onSync?.()}
  }

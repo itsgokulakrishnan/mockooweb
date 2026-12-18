@@ -1,0 +1,44 @@
+.integrations{max-width:1360px;margin:auto;padding:34px 4%}
+.integrations h1,.integrations h2,.integrations h3{font-family:Manrope,sans-serif;margin:0;letter-spacing:-.035em}
+.integrations h1{font-size:27px}
+.integrations h2,.integrations h3{font-size:16px}
+.integrations p{font-size:13px;line-height:1.6;color:#70727e;margin:6px 0 0}
+.in-row,.integrations footer,.in-tools label,.integrations fieldset label,.in-tools>div,.in-account{display:flex;align-items:center;gap:10px}
+.in-row,.integrations footer,.in-account{justify-content:space-between;flex-wrap:wrap}
+.in-tools{margin:27px 0;border-bottom:1px solid #e6e7ec;padding-bottom:16px}
+.in-tools>div{gap:4px}
+.in-tools button{border-radius:7px;padding:8px 14px;color:#656675;font-weight:550}
+.in-tools [aria-pressed=true]{background:#ece9fc;color:#6349bf}
+.in-tools label,.in-domain input{border:1px solid #dedfe7;border-radius:8px;background:white;padding:9px 12px;color:#777986}
+.in-tools input{border:none;outline:none;width:185px}
+.in-tools label:focus-within{border-color:var(--purple)}
+.integrations section{margin-bottom:30px}
+.in-grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr));margin-top:15px}
+.in-grid article{min-width:0;background:white;border:1px solid #e5e6ec;border-radius:14px;display:flex;flex-direction:column;padding:21px;box-shadow:0 2px 4px #21253a03}
+.in-grid article>p{margin-bottom:20px;max-width:48ch}
+.in-grid h3{margin-top:17px;font-size:17px}
+.in-status{background:#f2f3f6;border-radius:20px;padding:5px 10px;font-size:11px;font-weight:600;color:#696c7b}
+.in-status.online{background:#e3f6ee;color:#217354}
+.in-status.setup{background:#fff4e0;color:#8c5a10}
+.integration-logo{height:44px;width:44px;border-radius:11px;display:grid;place-items:center;background:#f6f7fa}
+.integration-logo.photopea{background:#159789}
+.integration-logo.photoshop{background:#001e36;color:#31a8ff;font:700 26px Arial}
+.integration-logo.cloud{color:#715ace;background:#f0ecff}
+.integrations footer{border-top:1px solid var(--border);padding-top:15px;margin-top:auto}
+.integrations footer button:not(.button),.in-manage button,.in-account span{display:inline-flex;align-items:center;gap:6px;color:#6955bb;font-weight:600;font-size:12px}
+.integrations .button{height:35px;font-size:12px}
+.in-account{font-size:12px;padding:10px 0;border-top:1px solid var(--border);overflow-wrap:anywhere;text-align:left}
+.integrations section~.in-empty{display:none}
+.in-empty{padding:35px;text-align:center;color:#727585}
+.integrations dialog{padding:24px;border:none;border-radius:15px;width:min(455px,94vw);max-width:94vw;margin:auto;color:inherit;max-height:90vh;overflow:auto}
+.integrations dialog h2{margin-right:auto;font-size:19px}
+.integrations dialog p{margin:15px 0;overflow-wrap:anywhere}
+.integrations dialog .in-note{background:#f6f5fb;padding:12px;border-radius:9px}
+.integrations fieldset{padding:0;border:none;min-width:0;margin:0}
+.integrations fieldset label{margin:16px 0;font-size:13px;font-weight:500}
+.integrations fieldset input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--purple)}
+.integrations .in-domain{display:grid}
+.in-manage{margin:22px 0}
+.in-manage button:last-child,.integrations [role=alert]{color:#b83d46}
+@media(min-width:1210px){.in-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.in-grid article:only-child{grid-column:span 2}.integrations section:first-of-type:has(article:nth-child(2):last-child) .in-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.integrations{padding:22px 16px}.in-tools label,.in-tools input{width:100%}.in-tools button{padding:8px 10px}}

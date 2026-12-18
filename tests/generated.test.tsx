@@ -18,7 +18,7 @@ it('compares bytes even for renamed files with equal sized alternatives',async()
 it('reviews saved output, preserves references, and blocks disconnected publication',async()=>{
  URL.createObjectURL=()=> 'blob:file';URL.revokeObjectURL=vi.fn()
  const t=sampleTemplates[0],a=(await artworkRepository.list()).artworks[0]
- const files=['first','second'].map(id=>({id,warnings:[],filename:id+'.png',artworkId:a.id,artworkName:a.name,artworkHash:a.hash,templateId:t.id,templateRevision:t.updatedAt,templateName:t.name,config:generatorConfig(t),product:{name:'Print',productId:'42',storeDomain:'store',sku:'x'},blob:new Blob([id]),createdAt:new Date().toISOString(),format:'PNG',width:900,height:700} as GeneratedMockup))
+ const files=['first','second'].map(id=>({id,warnings:[],filename:id+'.png',artworkId:a.id,artworkName:a.name,artworkHash:a.hash,templateId:t.id,templateRevision:t.updatedAt,templateName:t.name,config:generatorConfig(t),product:{name:'Print',productId:'42',storeDomain:'store',sku:'x'},blob:new Blob([id]),createdAt:id==='first'?'2026-12-02T00:00:00Z':'2026-12-01T00:00:00Z',format:'PNG',width:900,height:700} as GeneratedMockup))
  await repo.saveOutputs(files,null)
  render(<Generated search="" notice={()=>{}} dirty={()=>{}}/>)
  fireEvent.click(await screen.findByText('first.png'))

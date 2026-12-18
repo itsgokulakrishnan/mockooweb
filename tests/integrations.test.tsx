@@ -1,0 +1,50 @@
+import {render,screen,fireEvent,within,waitFor} from '@testing-library/react'
+import {it,expect,vi} from 'vitest'
+import Integrations from '../src/features/integrations/Integrations'
+import type {Account,Service} from '../src/features/integrations/service'
+
+it('keeps local preferences separate from verified stores and planned integrations',async()=>{
+ localStorage.clear()
+ render(<Integrations/>)
+ await screen.findByText('Planned integrations')
+ const card=screen.getByText('Shopify').closest('article')!
+ fireEvent.click(within(card).getByText('Connect'))
+ const modal=within(screen.getByRole('dialog'))
+ expect(modal.getByText('Connect store').hasAttribute('disabled')).toBe(true)
+ fireEvent.change(modal.getByPlaceholderText('studio.myshopify.com'),{target:{value:'a.myshopify.com'}})
+ fireEvent.click(modal.getByLabelText('Sync new products'))
+ fireEvent.click(modal.getByText('Save preferences'))
+ await modal.findByText(/No account was connected/)
+ fireEvent.change(modal.getByPlaceholderText('studio.myshopify.com'),{target:{value:'b.myshopify.com'}})
+ expect((modal.getByLabelText('Sync new products') as HTMLInputElement).checked).toBe(false)
+ expect(within(card).getByText('Setup required')).toBeTruthy()
+ expect(screen.queryByText('Connected')).toBeNull()
+})
+
+it('checks and disconnects only the selected account after confirmation',async()=>{
+ let accounts:Account[]=['a','b'].map(id=>({id,label:id+'.myshopify.com',status:'connected',settings:{}}))
+ const api:Service={inspect:async p=>({enabled:true,accounts:p.id==='shopify'?accounts:[]}),
+ execute:vi.fn(async(_,req)=>{
+ if(req.action==='disconnect')accounts=accounts.filter(a=>a.id!==req.accountId)
+ return {verified:true}
+ })}
+ render(<Integrations api={api}/>)
+ fireEvent.click(await screen.findByText('b.myshopify.com'))
+ fireEvent.click(screen.getByText('Test connection'))
+ await screen.findByText('Connection verified.')
+ fireEvent.click(screen.getByText('Disconnect'))
+ expect(api.execute).toHaveBeenCalledTimes(1)
+ fireEvent.click(screen.getByText('Confirm disconnect'))
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+ expect(accounts.map(a=>a.id)).toEqual(['a'])
+ expect(screen.getByText('a.myshopify.com')).toBeTruthy()
+})
+
+it('does not retain a connected badge after a failed verification',async()=>{
+ const api:Service={inspect:async p=>({enabled:true,accounts:p.id==='drive'?[{id:'a',label:'My drive',status:'connected',settings:{}}]:[]}),execute:async()=>({verified:false})}
+ render(<Integrations api={api}/>)
+ fireEvent.click(await screen.findByText('My drive'))
+ fireEvent.click(screen.getByText('Test connection'))
+ await screen.findByText('Status unavailable')
+ expect(screen.queryByText('Connected')).toBeNull()
+})
