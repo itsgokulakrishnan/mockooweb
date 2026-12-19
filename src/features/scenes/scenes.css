@@ -67,3 +67,9 @@
 .scene-work input[hidden]{display:none}
 .scene-export label,.scene-panel section,.scene-panel label,.scene-panel .scene-listbar,.scene-panel .scene-pair{margin:0}
 .scene-panel section{align-content:start}
+.scene-suggestions{display:flex;align-items:center;padding:0 14px 12px;gap:6px;flex-wrap:wrap;font-size:11px;color:#746b82}
+.scene-suggestions button{background:#f5f4f8;border:1px solid transparent;font-size:11px;padding:7px 9px;color:#4c4558;border-radius:6px}
+.scene-suggestions button[aria-pressed=true]{background:#f2efff;color:#6a50c4;border-color:#d4caff}
+.scene-panel .scene-analysis{gap:8px;background:#fcfbff}
+.scene-panel .scene-checkbox{display:flex;align-items:center;gap:6px}
+.scene-panel .scene-checkbox input[type=checkbox]{width:14px;height:14px;accent-color:var(--purple);margin:0}

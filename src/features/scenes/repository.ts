@@ -1,3 +1,4 @@
+import {analyse,automatic,recommend} from './analysis'
 import {active,change,download,one,remove,rows,upload,write} from '../../persistence/client'
 import {storageKey} from '../../persistence/mode'
 import {prepareArtwork} from '../artworks/import'
@@ -36,8 +37,15 @@ export async function deleteScene(scene:Scene){
 export async function importScene(file:File,progress:(n:number,stage:string)=>void){
  const {artwork:{width,height,name},original,preview}=await prepareArtwork(file,progress)
  const now=new Date().toISOString(),id=crypto.randomUUID()
- progress(95,'Saving original room')
- const scene:Scene={id,name,width,height,file:id,thumbnail:id+'-preview',createdAt:now,updatedAt:now,zones:[newZone(width,height)]}
+ progress(95,'Analysing walls, depth and light')
+ const bitmap=await createImageBitmap(original)
+ const analysis=await analyse(bitmap).finally(()=>bitmap.close())
+ const option=recommend(analysis,width/height,.75)[0]
+ const zone=newZone(width,height)
+ if(option)Object.assign(zone,automatic(analysis,option))
+ else zone.auto=true
+ progress(98,'Saving original room')
+ const scene:Scene={id,name,width,height,file:id,thumbnail:id+'-preview',createdAt:now,updatedAt:now,analysis,zones:[zone]}
  if(active()){
  ;[scene.file,scene.thumbnail]=await Promise.all([upload(original),upload(preview)])
  }else{

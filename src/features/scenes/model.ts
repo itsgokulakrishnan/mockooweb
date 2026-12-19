@@ -1,5 +1,6 @@
 export type Point={x:number;y:number}
 export type Zone={
+ auto?:boolean;angle?:number;glass?:number;occlusion?:boolean;warmth?:number;thickness?:number
  id:string
  corners:Point[]
  artworkId:string
@@ -14,6 +15,7 @@ export type Zone={
  ambient:number
 }
 export type Scene={
+ analysis?:import('./analysis').Analysis
  id:string;name:string;file:string;thumbnail:string;width:number;height:number
  zones:Zone[];createdAt:string;updatedAt:string
 }
@@ -21,7 +23,7 @@ export const clamp=(v:number,min=0,max=1)=>Math.max(min,Math.min(max,v))
 export function newZone(width:number,height:number,index=0):Zone{
  const w=Math.min(.32,.54*height/width*.75),h=w*width/height/.75
  const x=clamp((1-w)/2+index*.04,0,1-w),y=clamp(.44-h/2+index*.04,0,1-h)
- return {id:crypto.randomUUID(),artworkId:'',fit:'Cover',frame:'Black',border:3,mat:4,
+ return {id:crypto.randomUUID(),artworkId:'',fit:'Contain',frame:'Black',border:3,mat:4,
  shadow:32,blur:4,offset:2,light:100,ambient:12,
  corners:[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}]}
 }

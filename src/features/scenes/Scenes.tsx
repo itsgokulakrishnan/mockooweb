@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState,type DragEvent,type PointerEvent} from 'react'
+import {analyse,automatic,recommend,type Option} from './analysis'
+import {useEffect,useMemo,useRef,useState,type DragEvent,type PointerEvent} from 'react'
 import {ArrowLeft,Check,Copy,ChevronDown,ChevronUp,Download,Eye,Frame,ImagePlus,Images,Layers,Move,Plus,Save,Search,Trash2,Upload} from 'lucide-react'
 import {artworkRepository} from '../artworks/repository'
 import ArtworkImage from '../artworks/ArtworkImage'
@@ -83,6 +84,36 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  const [artQuery,filter]=useState('')
  const ids=JSON.stringify([...new Set(s.zones.map(a=>a.artworkId).filter(Boolean))].sort())
  const unsaved=s!==saved
+ const current=assets.find(a=>a.id===z.artworkId)
+ const analysis=s.analysis
+ const [mask,setMask]=useState<HTMLImageElement>()
+ useEffect(()=>{
+ setMask(undefined)
+ if(!analysis?.mask)return
+ let live=true
+ const img=new Image()
+ img.src=analysis.mask
+ img.decode().then(()=>{if(live)setMask(img)}).catch(()=>{if(live)fail('Foreground mask unavailable. Analyse the room again.')})
+ return ()=>{live=false}
+ },[analysis?.mask])
+ const ratio=current?current.width/current.height:.75
+ const otherZones=useMemo(()=>s.zones.filter(a=>a.id!==selected),[s.zones,selected])
+ const occupied=JSON.stringify(otherZones.map(a=>a.corners))
+ const options=useMemo(()=>analysis?recommend(analysis,s.width/s.height,ratio,otherZones):[],[analysis,ratio,occupied,s.width,s.height])
+ async function inspect(){
+ if(!room||busy)return
+ wait('Analysing walls, depth and light…');fail('')
+ try{
+ const next=await analyse(room)
+ const suggestion=recommend(next,s.width/s.height,ratio,otherZones)[0]
+ set(prev=>({...prev,analysis:next,zones:prev.zones.map(a=>a.id===selected&&a.auto&&suggestion?{...a,...automatic(next,suggestion)}:a)}))
+ }catch(e){fail(message(e))}finally{wait('')}
+ }
+ function apply(option:Option){
+ if(!analysis)return
+ update(automatic(analysis,option))
+ show(true)
+ }
  useEffect(()=>{
  dirty(unsaved||!!busy)
  function warn(e:BeforeUnloadEvent){e.preventDefault();e.returnValue=''}
@@ -123,23 +154,32 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  useEffect(()=>{
  if(!loaded||!canvas.current)return
  const frame=requestAnimationFrame(()=>{
- try{render(canvas.current!,loaded.room,s.zones,loaded.art,Math.min(1,1440/Math.max(s.width,s.height)))}
+ try{render(canvas.current!,loaded.room,s.zones,loaded.art,Math.min(1,1440/Math.max(s.width,s.height)),mask)}
  catch(e){fail(message(e))}
  })
  return ()=>cancelAnimationFrame(frame)
- },[s,loaded])
+ },[s,loaded,mask])
  function update(patch:Partial<Zone>,id=selected){
  if(patch.corners&&!valid(patch.corners))return
+ if(patch.corners&&patch.auto===undefined)patch.auto=false
  if(patch.artworkId!==undefined)fail('')
  set(prev=>({...prev,zones:prev.zones.map(zone=>zone.id===id?{...zone,...patch}:zone)}))
  }
+ function assign(art:Artwork){
+ const choice=analysis&&z.auto?recommend(analysis,s.width/s.height,art.width/art.height,otherZones)[0]:undefined
+ update({artworkId:art.id,...(choice&&analysis?automatic(analysis,choice):{})})
+ }
  function add(){
  const zone=newZone(s.width,s.height,s.zones.length)
+ if(analysis){
+ const choice=recommend(analysis,s.width/s.height,.75,s.zones)[0]
+ if(choice)Object.assign(zone,automatic(analysis,choice))
+ }
  set({...s,zones:[...s.zones,zone]});select(zone.id);show(true)
  }
  function duplicate(){
  const shift=b.x+b.w+.035+b.w<=1?b.w+.035:b.x>=b.w+.035?-b.w-.035:b.x+b.w<.95?.04:-.04
- const zone={...z,id:crypto.randomUUID(),corners:translate(z.corners,shift,0)}
+ const zone={...z,auto:false,id:crypto.randomUUID(),corners:translate(z.corners,shift,0)}
  set({...s,zones:[...s.zones,zone]});select(zone.id);show(true)
  }
  function remove(){
@@ -171,7 +211,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  const prepared=await prepareArtwork(f,(n,label)=>wait(label+' · '+n+'%'))
  const art=await artworkRepository.findDuplicate(prepared.artwork.hash)||await artworkRepository.put(prepared)
  library(prev=>[art,...prev.filter(a=>a.id!==art.id)])
- update({artworkId:art.id})
+ assign(art)
  }catch(e){fail(message(e))}finally{wait('');if(file.current)file.current.value=''}
  }
  async function save(){
@@ -188,28 +228,27 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  const output=document.createElement('canvas')
  try{
  await new Promise(resolve=>setTimeout(resolve,40))
- render(output,loaded.room,s.zones,loaded.art,scale)
+ render(output,loaded.room,s.zones,loaded.art,scale,mask)
  const blob=await new Promise<Blob>((ok,no)=>output.toBlob(b=>b?.size?ok(b):no(Error('Image encoding failed. Try a smaller size.')),'image/'+format.toLowerCase(),quality/100))
  downloadBlob(blob,safePart(s.name)+'.'+(format==='JPEG'?'jpg':'png'))
  notice('Mockup exported · '+output.width+' × '+output.height+' px')
  }catch(e){fail(message(e))}finally{output.width=0;wait('')}
  }
- function slider(label:string,key:'border'|'shadow'|'offset'|'blur'|'light'|'ambient'|'mat',max:number,min=0){
- return <label className="scene-range">{label}<output>{z[key]}%</output><input type="range" aria-label={label} min={min} max={max} value={z[key]} onChange={e=>update({[key]:+e.target.value})}/></label>
+ function slider(label:string,key:'angle'|'glass'|'thickness'|'warmth'|'border'|'shadow'|'offset'|'blur'|'light'|'ambient'|'mat',max:number,min=0){
+ return <label className="scene-range">{label}<output>{z[key]??0}{key==='angle'?'°':'%'}</output><input type="range" aria-label={label} min={min} max={max} value={z[key]??0} onChange={e=>update({[key]:+e.target.value})}/></label>
  }
- const current=assets.find(a=>a.id===z.artworkId)
  const count=s.zones.filter(a=>a.artworkId).length
  return <>
  <header className="scene-heading"><div><a href={generator?'#/image-generator':'#/scenes'}><ArrowLeft size={14}/>All scenes</a><h1>{generator?'Image-based Mockups':'Scene Studio'}</h1></div>
  <div className="scene-actions">{unsaved&&<small>Unsaved changes</small>}<button className="button secondary" disabled={!!busy} onClick={save}><Save size={15}/>Save scene</button>
- <button className="button primary" disabled={!!busy||!loaded||pending} onClick={generate}><Download size={15}/>Generate &amp; download</button></div></header>
+ <button className="button primary" disabled={!!busy||!loaded||pending||!!(analysis?.mask&&!mask&&s.zones.some(a=>a.occlusion))} onClick={generate}><Download size={15}/>Generate &amp; download</button></div></header>
  {error&&<p role="alert">{error}</p>}{busy&&<p role="status">{busy}</p>}
  <div className="scene-work" inert={!!busy}>
  <aside className="scene-panel scene-assets">
  <section><h2>Artwork</h2><button className="button secondary" onClick={()=>file.current?.click()}><Upload size={14}/> Upload artwork</button>
  <input type="file" ref={file} hidden accept={accepts} aria-label="Upload scene artwork" onChange={e=>importArt(e.target.files?.[0])}/>
  <input type="search" aria-label="Search artworks" placeholder="Search library" value={artQuery} onChange={e=>filter(e.target.value)}/>
- <div className="scene-art">{assets.filter(a=>[search,artQuery].every(q=>a.name.toLowerCase().includes(q.toLowerCase()))).map(a=><button key={a.id} aria-label={'Place '+a.name} title={a.name} aria-pressed={a.id===z.artworkId} onClick={()=>update({artworkId:a.id})}><ArtworkImage artwork={a}/>{z.artworkId===a.id&&<Check size={16}/>}</button>)}</div>
+ <div className="scene-art">{assets.filter(a=>[search,artQuery].every(q=>a.name.toLowerCase().includes(q.toLowerCase()))).map(a=><button key={a.id} aria-label={'Place '+a.name} title={a.name} aria-pressed={a.id===z.artworkId} onClick={()=>assign(a)}><ArtworkImage artwork={a}/>{z.artworkId===a.id&&<Check size={16}/>}</button>)}</div>
  {!assets.length&&<small>Upload a print or choose one from your Artwork Library.</small>}</section>
  <section><h2>Placement zones</h2>{s.zones.map((a,i)=><button key={a.id} className="scene-zone" aria-pressed={selected===a.id} onClick={()=>{select(a.id);show(true)}}><Frame size={14}/>Zone {i+1}<small>{assets.find(item=>item.id===a.artworkId)?.name||'Empty'}</small></button>)}
  <button className="text-button" onClick={add}><Plus size={14}/>Add zone</button>
@@ -217,6 +256,11 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  </aside>
  <div className="scene-center">
  <div className="scene-listbar"><strong>{s.width} × {s.height} px</strong><button className="text-button" aria-pressed={!guides} onClick={()=>show(!guides)}><Eye size={14}/>{guides?'Hide guides':'Show guides'}</button></div>
+ {analysis&&<div className="scene-suggestions">
+ <span>{options.length?'Placement':'No clear wall found. Drag the corners to place manually.'}</span>
+ {options.map(option=><button key={option.name} aria-pressed={!!z.auto&&option.corners.every((p,i)=>p.x===z.corners[i].x&&p.y===z.corners[i].y)} onClick={()=>apply(option)}>{option.name}</button>)}
+ <button aria-pressed={!z.auto} onClick={()=>{update({auto:false});show(true)}}>Manual</button>
+ </div>}
  <div className="scene-stage">
  <div ref={board} className="scene-board" style={{aspectRatio:s.width+'/'+s.height,width:'min(100%, '+(s.width/s.height*65)+'vh)'}} onPointerMove={move} onLostPointerCapture={()=>drag.current=null} onPointerUp={()=>drag.current=null} onPointerCancel={()=>drag.current=null}>
  <canvas ref={canvas} aria-label="Room mockup preview"/>
@@ -236,7 +280,16 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  {format==='JPEG'&&<label>Quality {quality}%<input type="range" min="10" max="100" value={quality} onChange={e=>compress(+e.target.value)}/></label>}
  <small>{count} of {s.zones.length} filled · Empty zones are skipped</small></section>
  </div>
- <aside className="scene-panel scene-settings"><section><label>Scene name<input maxLength={80} value={s.name} onChange={e=>set({...s,name:e.target.value})}/></label></section>
+ <aside className="scene-panel scene-settings">
+ <section className="scene-analysis">
+ <h2>Room analysis</h2>
+ {analysis&&<small>{analysis.depth?'Depth & light':'Edges and light only'} · {Math.round(analysis.light.intensity*100)}% brightness<br/>{analysis.light.warmth>.04?'Warm':analysis.light.warmth<-.04?'Cool':'Neutral'} light · {analysis.light.angle<75?'from left':analysis.light.angle>105?'from right':'overhead'}</small>}
+ {analysis?.objects.length?<small>{[...new Set(analysis.objects.map(o=>o.label))].join(' · ')}</small>:null}
+ {analysis?.depth&&<label className="scene-checkbox"><input type="checkbox" checked={!!z.occlusion} onChange={e=>update({occlusion:e.target.checked})}/>Preserve foreground</label>}
+ {analysis&&!analysis.depth&&<small>Depth model unavailable. Foreground masking is off.</small>}
+ <button disabled={!room} className="text-button" onClick={inspect}>{analysis?'Analyse again':'Analyse room'}</button>
+ </section>
+ <section><label>Scene name<input maxLength={80} value={s.name} onChange={e=>set({...s,name:e.target.value})}/></label></section>
  <section><div className="scene-listbar"><h2>Zone {s.zones.indexOf(z)+1}</h2><div>
  <button className="icon-button" title="Send backward" disabled={z===s.zones[0]} onClick={()=>reorder(-1)}><ChevronDown size={16}/></button>
  <button className="icon-button" title="Bring forward" disabled={z===s.zones.at(-1)} onClick={()=>reorder(1)}><ChevronUp size={16}/></button>
@@ -254,8 +307,10 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  }}>Match artwork ratio</button>}
  <label>Artwork fit<select value={z.fit} onChange={e=>update({fit:e.target.value as Zone['fit']})}><option>Cover</option><option>Contain</option><option>Stretch</option></select></label>
  <button className="text-button" onClick={()=>update({corners:[{x:b.x,y:b.y},{x:b.x+b.w,y:b.y},{x:b.x+b.w,y:b.y+b.h},{x:b.x,y:b.y+b.h}]})}>Reset perspective</button></section>
- <section><h2>Frame &amp; mat</h2><label>Frame style<select value={z.frame} onChange={e=>update({frame:e.target.value as Zone['frame']})}>{['None','Oak','Black','White'].map(name=><option key={name}>{name}</option>)}</select></label>
- {z.frame!=='None'&&slider('Frame width','border',12)}{slider('Mat width','mat',25)}</section>
- <section><h2>Light &amp; shadow</h2>{slider('Brightness','light',150,40)}{slider('Room lighting','ambient',100)}{slider('Shadow opacity','shadow',100)}{slider('Softness','blur',20)}{slider('Shadow offset','offset',15,-15)}</section>
+ <section><h2>Frame &amp; mat</h2><label>Frame style<select value={z.frame} onChange={e=>update({frame:e.target.value as Zone['frame'],border:z.border||3})}>{['None','Oak','Black','White'].map(name=><option key={name}>{name}</option>)}</select></label>
+ {z.frame!=='None'&&slider('Frame width','border',12)}{slider('Mat width','mat',25)}
+ {slider(z.frame==='None'?'Canvas thickness':'Frame depth','thickness',8)}
+ {slider('Glass reflection','glass',50)}</section>
+ <section><h2>Light &amp; shadow</h2>{slider('Brightness','light',150,40)}{slider('Room lighting','ambient',100)}{slider('Warmth','warmth',30,-30)}{slider('Shadow direction','angle',360)}{slider('Shadow opacity','shadow',100)}{slider('Softness','blur',20)}{slider('Shadow offset','offset',15,-15)}</section>
  </aside></div></>
 }

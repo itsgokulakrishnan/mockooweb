@@ -188,3 +188,13 @@ Scene storage follows the active workspace. PostgreSQL uses the scenes migration
 and existing private file store. Browser mode uses a separate IndexedDB store.
 Run `npm run dev:local` and then `node tests/live/scenes.cjs` with Chrome to
 test placement, saving, reload and full-resolution downloads.
+
+### Automatic image-based placement
+
+Scene Studio downloads two unmodified Apache 2.0 weights on first room analysis (about 30 MB plus ONNX Runtime Web). Serve public/room-depth.onnx and public/room-objects.onnx from the application origin along with the bundled WebAssembly and module assets. Inference runs locally in a dedicated browser worker. Standard workspace file persistence still applies.
+
+- [Depth Anything V2 Small quantized ONNX](https://huggingface.co/onnx-community/depth-anything-v2-small/tree/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx) estimates relative depth.
+- [YOLOX Nano](https://github.com/Megvii-BaseDetection/YOLOX/releases/tag/0.1.1rc0) detects common furniture and objects.
+- [License for both models](public/room-models-LICENSE.txt)
+
+Scene metadata stores geometry estimates, light measurements, placement scores and a foreground matte. Use Analyse room for older scenes. When inference is unavailable, edge and lighting analysis still work without object labels or a foreground matte. Check placement and masking for reflective walls, thin leaves and transparent objects. Use Manual to adjust the four corners. The compositor samples original artwork without generating new artwork pixels from a model.

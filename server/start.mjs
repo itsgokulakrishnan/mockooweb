@@ -4,7 +4,7 @@ import {api} from './api.mjs'
 
 if(!process.env.DATABASE_URL)throw Error('Missing DATABASE_URL. Pull the Neon environment or use npm run dev:local.')
 const service=api(process.env)
-const types={js:'text/javascript',css:'text/css',html:'text/html',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2'}
+const types={onnx:'application/octet-stream',wasm:'application/wasm',mjs:'text/javascript',js:'text/javascript',css:'text/css',html:'text/html',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2'}
 async function frontend(req,res){
  const path=req.url.split('?')[0]
  const name=path==='/'?'index.html':path.slice(1)
