@@ -27,6 +27,7 @@ it('reviews saved output, preserves references, and blocks disconnected publicat
  expect(within(dialog).getByText('second.png')).toBeTruthy()
  fireEvent.click(within(dialog).getByText('Approve'))
  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull())
+ await screen.findByText(/^Approved ·/,{selector:'small'})
  fireEvent.click(screen.getByLabelText('Select second.png'))
  fireEvent.click(screen.getByText('Publish to Shopify'))
  expect(within(dialog).getByText('Publish to Shopify',{selector:'button'}).hasAttribute('disabled')).toBe(true)

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
-const tables=new Set(['templates','artworks','collections','outputs','projects','drafts','preferences','user_preferences','jobs','stores','products','integrations','versions'])
+const tables=new Set(['scenes','templates','artworks','collections','outputs','projects','drafts','preferences','user_preferences','jobs','stores','products','integrations','versions'])
 function check(t){if(!tables.has(t))throw Error('Invalid resource')}
 export async function list(q,w,{table,id,offset=0,limit=200,search='',filters={},idsOnly=false,newest=false,archived=false}){
  check(table)
@@ -41,6 +41,10 @@ export async function write(q,w,role,changes){
  const [old]=await q('select data from '+t+' where workspace_id=$1 and id=$2 for update',[w,id])
  if(t==='jobs'&&old?.data.status===data.status&&old.data.percent===data.percent&&old.data.stage===data.stage&&old.data.error===data.error&&old.data.outputId===data.outputId)continue
  if(insert&&old)throw Error('Record already exists')
+ if(t==='scenes'){
+ if(old&&(old.data.file!==data.file||old.data.thumbnail!==data.thumbnail))throw Error('Original scene cannot be changed')
+ if(!Array.isArray(data.zones)||!data.name?.trim())throw Error('Invalid scene configuration')
+ }
  if(t==='templates'&&old&&old.data.file!==data.file)throw Error('Original PSD cannot be changed')
  if(t==='user_preferences'){
  data.user=(await q('select actor()::text uid'))[0].uid

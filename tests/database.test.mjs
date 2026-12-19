@@ -20,6 +20,10 @@ test('workspace lifecycle, isolation and restart',async t=>{
  const binary=Buffer.from('original')
  const {id}=await run((q,w,r)=>file(q,w,r,null,binary,'image/png',dir))
  const createdAt=new Date().toISOString()
+ const scene={name:'Gallery',file:id,thumbnail:id,zones:[]}
+ await save(put('scenes','room',scene))
+ await save(put('scenes','room',{...scene,zones:[{artworkId:'a'}]}))
+ await assert.rejects(save(put('scenes','room',{...scene,file:'changed'})))
  await save(put('templates','t',{file:id,category:'Office',smartObjects:[{id:'slot'}],updatedAt:createdAt}),
  put('collections','group',{name:'Prints',kind:'collection'}),
  put('artworks','a',{original:id,hash:id,collectionIds:['group']}),
@@ -39,7 +43,10 @@ test('workspace lifecycle, isolation and restart',async t=>{
  assert.notEqual((await get('drafts',{limit:1}))[0].id,(await get('drafts',{limit:1,offset:1}))[0].id)
  await assert.rejects(save(put('drafts','rollback'),put('products','bad',{storeDomain:'missing'})))
  assert.deepEqual(await get('drafts',{id:'rollback'}),[])
- await db.run(other,null,async q=>assert.deepEqual(await q('select * from artworks'),[]))
+ await db.run(other,null,async q=>{
+  assert.deepEqual(await q('select id from artworks'),[])
+  assert.deepEqual(await q('select id from scenes'),[])
+ })
  await assert.rejects(db.run(other,w,()=>{}),/denied/)
  await db.transaction(q=>q("insert into mockoo.memberships values($1,$2,'viewer')",[w,other]))
  await db.run(other,w,async q=>assert.deepEqual(await q('select * from user_preferences'),[]))
@@ -52,6 +59,9 @@ test('workspace lifecycle, isolation and restart',async t=>{
  db=await connect({dir})
  assert.equal(await db.run(owner,null,(_,id)=>id),w)
  assert.equal((await get('outputs'))[0].projectId,null)
+ assert.equal((await get('scenes'))[0].zones[0].artworkId,'a')
+ await save({table:'scenes',id:'room'})
+ assert.deepEqual(await get('scenes'),[])
  assert.deepEqual(await get('templates'),[])
  assert.equal((await get('versions')).length,2)
  assert.deepEqual((await run((q,w,r)=>file(q,w,r,id,null,null,dir))).bytes,binary)

@@ -167,3 +167,24 @@ export MOCKOO_TEST_URL=http://127.0.0.1:5182
 node tests/live/database.cjs
 MOCKOO_OAK=1 node tests/live/workflow.cjs
 ```
+
+## Image-based Mockups
+
+Go to **Scene Library** to upload a room photograph, or choose **Image-based
+Mockups** in Mockup Generator. Select an artwork in Scene Studio and drag the
+zone into place. Each corner can be moved independently. Arrow keys nudge a
+focused corner by one room pixel, and Shift moves it ten. Width and height
+describe the outer placement bounds in room pixels. Use **Duplicate zone** to
+repeat a frame style and choose a different print. Later zones appear in front.
+
+**Save scene** stores the editable layout and artwork references. Room images
+and artwork originals stay separate. The generator can use a saved scene without
+overwriting the layout unless you save your changes. **Generate & download**
+renders directly from the originals into a PNG or JPEG without guides. Empty
+zones are skipped. The full image export limit is 60 megapixels and 16,384
+pixels per side. Choose a reduced resolution for larger photographs.
+
+Scene storage follows the active workspace. PostgreSQL uses the scenes migration
+and existing private file store. Browser mode uses a separate IndexedDB store.
+Run `npm run dev:local` and then `node tests/live/scenes.cjs` with Chrome to
+test placement, saving, reload and full-resolution downloads.
