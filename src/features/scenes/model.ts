@@ -4,7 +4,8 @@ export type Zone={
  id:string
  corners:Point[]
  artworkId:string
- fit:'Cover'|'Contain'|'Stretch'
+ fit:'Cover'|'Contain'
+ aperture?:number;zoom?:number;panX?:number;panY?:number
  frame:'None'|'Oak'|'Walnut'|'Black'|'White'
  border:number
  mat:number
@@ -58,4 +59,40 @@ export function inverse([p,q,r,s]:Point[]){
  const a=q.x*(1+g)-p.x,b=s.x*(1+h)-p.x,c=p.x
  const d=q.y*(1+g)-p.y,e=s.y*(1+h)-p.y,f=p.y
  return [e-f*h,c*h-b,b*f-c*e,f*g-d,a-c*g,c*d-a*f,d*h-e*g,b*g-a*h,a*e-b*d]
+}
+
+// All insets are percentages of the shorter outside dimension. Solve for the
+// outside ratio with the shorter side normalized to one, before projection.
+export function frameRatio(z:Zone,original:number){
+ const r=z.fit==='Cover'&&z.aperture?z.aperture:original
+ const inset=2*(z.mat+(z.frame==='None'?0:z.border))/100
+ return r>=1?inset+(1-inset)*r:1/(inset+(1-inset)/r)
+}
+export function planeRatio(p:Point[],aspect:number){
+ const len=(i:number,j:number)=>Math.hypot((p[i].x-p[j].x)*aspect,p[i].y-p[j].y)
+ return (len(0,1)+len(2,3))/(len(0,3)+len(1,2))
+}
+export function reframe(p:Point[],from:number,to:number,shrink=false){
+ const b=bounds(p),k=to/from
+ const sy=Math.min(shrink?Math.min(1,1/k):1/Math.sqrt(k),1/b.h,1/(b.w*k))
+ return resize(p,b.w*k*sy,b.h*sy)
+}
+export function proportional(p:Point[],factor:number){
+ const b=bounds(p)
+ const f=clamp(factor,Math.sqrt(.000031/Math.max(b.w*b.h,.000031)),Math.min(1/b.w,1/b.h))
+ return resize(p,b.w*f,b.h*f)
+}
+export function pull(p:Point[],index:number,dx:number,dy:number,aspect:number,perspective:boolean){
+ if(perspective)return p.map((v,i)=>i===index?{x:clamp(v.x+dx),y:clamp(v.y+dy)}:v)
+ const a=p[(index+2)%4]
+ const x=(p[index].x-a.x)*aspect,y=p[index].y-a.y
+ const limit=(v:number,o:number)=>v===o?Infinity:((v>o?1:0)-o)/(v-o)
+ const max=Math.min(...p.flatMap(v=>[limit(v.x,a.x),limit(v.y,a.y)]))
+ const factor=clamp(1+(dx*aspect*x+dy*y)/(x*x+y*y),0,max)
+ return p.map(v=>({x:clamp(a.x+factor*(v.x-a.x)),y:clamp(a.y+factor*(v.y-a.y))}))
+}
+export function crop(z:Zone,width:number,height:number,aw:number,ah:number){
+ const factor=Math.max(aw/width,ah/height)*(z.fit==='Cover'?(z.zoom??100)/100:1)
+ const w=width*factor,h=height*factor
+ return {w,h,x:(aw-w)*(1-(z.panX??0)/100)/2,y:(ah-h)*(1-(z.panY??0)/100)/2}
 }

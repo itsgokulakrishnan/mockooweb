@@ -1,4 +1,4 @@
-import {bounds,clamp,inverse,valid,type Zone,type Point} from './model'
+import {bounds,clamp,crop,frameRatio,inverse,valid,type Zone,type Point} from './model'
 
 function context(canvas:HTMLCanvasElement,width:number,height:number){
  canvas.width=width;canvas.height=height
@@ -7,8 +7,11 @@ function context(canvas:HTMLCanvasElement,width:number,height:number){
  ctx.imageSmoothingQuality='high'
  return ctx
 }
-function surface(w:number,h:number,art:ImageBitmap,z:Zone){
- const ctx=context(document.createElement('canvas'),w,h)
+function surface(tw:number,h:number,art:ImageBitmap,z:Zone){
+ const ctx=context(document.createElement('canvas'),tw,h)
+ // The backing store is integral, but the frame geometry is continuous.
+ const w=h*frameRatio(z,art.width/art.height)
+ ctx.scale(tw/w,1)
  const edge=Math.min(w,h),border=z.frame==='None'?0:edge*z.border/100
  const pad=border+edge*z.mat/100
  ctx.fillStyle='#faf8f2';ctx.fillRect(0,0,w,h)
@@ -57,10 +60,9 @@ function surface(w:number,h:number,art:ImageBitmap,z:Zone){
  ctx.fillStyle='#f9f7f2';ctx.fillRect(border,border,w-2*border,h-2*border)
  }
  const aw=w-2*pad,ah=h-2*pad
- const factor=(z.fit==='Cover'?Math.max:Math.min)(aw/art.width,ah/art.height)
- const dw=z.fit==='Stretch'?aw:art.width*factor,dh=z.fit==='Stretch'?ah:art.height*factor
+ const print=crop(z,art.width,art.height,aw,ah)
  ctx.save();ctx.beginPath();ctx.rect(pad,pad,aw,ah);ctx.clip()
- ctx.drawImage(art,(w-dw)/2,(h-dh)/2,dw,dh)
+ ctx.drawImage(art,pad+print.x,pad+print.y,print.w,print.h)
  ctx.restore()
  // Recessed mat and cast shading from the frame lip. Clip the inner
  // falloff to the opening so it cannot darken the bevel itself.
@@ -82,7 +84,7 @@ function surface(w:number,h:number,art:ImageBitmap,z:Zone){
  ctx.restore()
  }
  if(z.mat){
- const innerW=Math.min(aw,dw),innerH=Math.min(ah,dh)
+ const innerW=aw,innerH=ah
  const x=(w-innerW)/2,y=(h-innerH)/2
  ctx.lineWidth=Math.max(.8,edge*.0025)
  ctx.strokeStyle='#fffdf5';ctx.strokeRect(x,y,innerW,innerH)
@@ -92,13 +94,15 @@ function surface(w:number,h:number,art:ImageBitmap,z:Zone){
  if(z.glass){
  // Reflect a broad window and mullion on the glazing, staying inside the rails.
  const dx=Math.cos((z.angle??60)*Math.PI/180)>0?1:-1
- const shine=ctx.createLinearGradient(dx>0?0:w,0,dx>0?w:0,h*.42)
+ const center=bounds(z.corners)
+ const shift=(.5-center.x-center.w/2)*w*.38
+ const shine=ctx.createLinearGradient((dx>0?0:w)+shift,0,(dx>0?w:0)+shift,h*(.32+center.y*.25))
  for(const [stop,alpha] of [[0,.35],[.18,.19],[.19,.02],[.21,.02],[.22,.38],[.4,.13],[.406,.01],[.74,0],[1,.08]])
  shine.addColorStop(stop,'rgba(255,255,255,'+alpha*z.glass/50+')')
  ctx.save();ctx.globalCompositeOperation='screen';ctx.fillStyle=shine
  ctx.fillRect(border,border,w-border*2,h-border*2);ctx.restore()
  }
- const pixels=ctx.getImageData(0,0,w,h).data
+ const pixels=ctx.getImageData(0,0,tw,h).data
  ctx.canvas.width=0
  return pixels
 }
@@ -153,8 +157,11 @@ function place(ctx:CanvasRenderingContext2D,z:Zone,art:ImageBitmap,room:ImageBit
  }
  // Diagonal quads can have side lengths much larger than their bounding box.
  // Limit intermediate allocations independently of the exported room size.
- const sampleScale=Math.min(1.5,16384/Math.max(w,h),Math.sqrt(24000000/(w*h)))
- const tw=Math.max(2,Math.floor(w*sampleScale)),th=Math.max(2,Math.floor(h*sampleScale))
+ // Size the texture in the unprojected frame plane. The quadrilateral
+ // controls only sampling density and the final homography.
+ const ratio=frameRatio(z,art.width/art.height)
+ const texHeight=Math.min(1.5*Math.max(h,w/ratio),16384/Math.max(ratio,1),Math.sqrt(24000000/ratio))
+ const tw=Math.max(2,Math.round(texHeight*ratio)),th=Math.max(2,Math.round(texHeight))
  const source=surface(tw,th,art,z),m=inverse(p)
  const box=bounds(p),left=Math.floor(box.x),top=Math.floor(box.y)
  const width=Math.ceil(box.x+box.w)-left,height=Math.ceil(box.y+box.h)-top

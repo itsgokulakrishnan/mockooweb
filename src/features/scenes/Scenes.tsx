@@ -8,7 +8,7 @@ import type {Artwork} from '../artworks/types'
 import {downloadBlob} from '../generator/zip'
 import {safePart} from '../generator/model'
 import {getScene,listScenes,importScene,deleteScene,saveScene,sceneFile} from './repository'
-import {bounds,clamp,newZone,resize,translate,valid,type Scene,type Zone,type Point} from './model'
+import {bounds,newZone,frameRatio,planeRatio,proportional,pull,reframe,translate,valid,type Scene,type Zone,type Point} from './model'
 import {render} from './render'
 import './scenes.css'
 
@@ -79,6 +79,9 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  const [loaded,ready]=useState<Loaded>(),[error,fail]=useState(''),[busy,wait]=useState(''),[guides,show]=useState(true)
  const [saved,mark]=useState(initial),[format,encode]=useState('PNG'),[scale,resolution]=useState(1),[quality,compress]=useState(94)
  const file=useRef<HTMLInputElement>(null),canvas=useRef<HTMLCanvasElement>(null),board=useRef<HTMLDivElement>(null)
+ const [perspective,tilt]=useState(false)
+ const [typing,typeValue]=useState<{axis:string;value:string}>()
+ const jpeg=useRef<Blob|null>(null)
  const drag=useRef<{id:string;index:number;p:Point[];x:number;y:number}|null>(null)
  const z=s.zones.find(a=>a.id===selected)!,b=bounds(z.corners)
  const [artQuery,filter]=useState('')
@@ -86,6 +89,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  const unsaved=s!==saved
  const current=assets.find(a=>a.id===z.artworkId)
  const analysis=s.analysis
+ const aspect=s.width/s.height
  const [mask,setMask]=useState<HTMLImageElement>()
  useEffect(()=>{
  setMask(undefined)
@@ -97,6 +101,14 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  return ()=>{live=false}
  },[analysis?.mask])
  const ratio=current?current.width/current.height:.75
+ function placement(a:NonNullable<Scene['analysis']>,option:Option,original:number){
+ const settings=automatic(a,option)
+ const aperture=option.inset?planeRatio(option.corners,aspect):original
+ const fit:Zone['fit']=option.inset?'Cover':'Contain'
+ const flat=frameRatio({...z,...settings,fit,aperture},original)
+ const corners=option.inset?option.corners:reframe(option.corners,original,flat,true)
+ return {...settings,corners,fit,aperture,zoom:100,panX:0,panY:0}
+ }
  const otherZones=useMemo(()=>s.zones.filter(a=>a.id!==selected),[s.zones,selected])
  const occupied=JSON.stringify(otherZones.map(a=>a.corners))
  const options=useMemo(()=>analysis?recommend(analysis,s.width/s.height,ratio,otherZones):[],[analysis,ratio,occupied,s.width,s.height])
@@ -106,12 +118,13 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  try{
  const next=await analyse(room)
  const suggestion=recommend(next,s.width/s.height,ratio,otherZones)[0]
- set(prev=>({...prev,analysis:next,zones:prev.zones.map(a=>a.id===selected&&a.auto&&suggestion?{...a,...automatic(next,suggestion)}:a)}))
+ set(prev=>({...prev,analysis:next,zones:prev.zones.map(a=>a.id===selected&&a.auto&&suggestion?{...a,...placement(next,suggestion,ratio)}:a)}))
  }catch(e){fail(message(e))}finally{wait('')}
  }
  function apply(option:Option){
  if(!analysis)return
- update(automatic(analysis,option))
+ update(placement(analysis,option,ratio))
+ tilt(false)
  show(true)
  }
  useEffect(()=>{
@@ -124,11 +137,24 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  let live=true,room:ImageBitmap|undefined
  const art=new Map<string,ImageBitmap>()
  Promise.all([sceneFile(initial.file).then(blob=>createImageBitmap(blob)),artworkRepository.list().catch(e=>{if(live)fail(message(e));return {artworks:[]}})])
- .then(([image,data])=>{if(!live){image.close();return}room=image;library(data.artworks);ready({room,art})})
+ .then(([image,data])=>{if(!live){image.close();return}room=image
+ // Upgrade older scenes in memory without changing their saved wall placement.
+ const migrated={...initial,zones:initial.zones.map(zone=>{
+ if(zone.aperture)return zone
+ if(!zone.artworkId)return {...zone,fit:'Contain' as const}
+ const item=data.artworks.find(v=>v.id===zone.artworkId)
+ if(!item)return zone
+ const original=item.width/item.height
+ const fit:Zone['fit']=zone.fit==='Contain'?'Contain':'Cover'
+ const next={...zone,fit,aperture:original,zoom:100,panX:0,panY:0}
+ return {...next,corners:reframe(zone.corners,planeRatio(zone.corners,aspect),frameRatio(next,original),true)}
+ })}
+ set(migrated);mark(migrated);library(data.artworks);ready({room,art})})
  .catch(e=>{if(live)fail(message(e))})
  return ()=>{live=false;room?.close();art.forEach(a=>a.close())}
  },[initial.file])
  const room=loaded?.room,images=loaded?.art
+ useEffect(()=>{tilt(false);typeValue(undefined)},[selected])
  const [pending,loading]=useState(false)
  useEffect(()=>{
  if(!room||!images)return
@@ -153,13 +179,46 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  },[room,images,ids])
  useEffect(()=>{
  if(!loaded||!canvas.current)return
- const frame=requestAnimationFrame(()=>{
- try{render(canvas.current!,loaded.room,s.zones,loaded.art,Math.min(1,1440/Math.max(s.width,s.height)),mask)}
- catch(e){fail(message(e))}
- })
- return ()=>cancelAnimationFrame(frame)
- },[s,loaded,mask])
+ const target=canvas.current
+ let live=true
+ jpeg.current=null
+ const draw=(size:number)=>{
+ try{
+ render(target,loaded.room,s.zones,loaded.art,size,mask)
+ if(size===scale&&format==='JPEG'&&loaded.art.size){
+ target.toBlob(async blob=>{
+ if(!live||!blob)return
+ const url=URL.createObjectURL(blob)
+ try{
+ const decoded=new Image()
+ decoded.src=url
+ await decoded.decode()
+ if(live){
+ // Decode on a normal display canvas. Drawing a JPEG directly into
+ // the CPU compositor can round YUV channels differently.
+ const display=document.createElement('canvas')
+ display.width=target.width;display.height=target.height
+ display.getContext('2d')!.drawImage(decoded,0,0)
+ target.getContext('2d')!.drawImage(display,0,0)
+ display.width=0
+ jpeg.current=blob
+ }
+ }catch{if(live)fail('Could not preview the compressed JPEG.')}finally{URL.revokeObjectURL(url)}
+ },'image/jpeg',quality/100)
+ }
+ }catch(e){fail(message(e))}
+ }
+ // During a drag, defer full-resolution compositing until the pointer settles.
+ const quick=Math.min(scale,1440/Math.max(s.width,s.height))
+ const frame=requestAnimationFrame(()=>draw(quick))
+ const timer=quick<scale?window.setTimeout(()=>draw(scale),220):undefined
+ return ()=>{live=false;cancelAnimationFrame(frame);clearTimeout(timer)}
+ },[s,loaded,mask,scale,format,quality])
  function update(patch:Partial<Zone>,id=selected){
+ if(!patch.corners&&current&&(patch.frame!==undefined||patch.border!==undefined||patch.mat!==undefined||patch.fit!==undefined)){
+ const before=frameRatio(z,ratio),after=frameRatio({...z,...patch},ratio)
+ if(before!==after)patch.corners=reframe(z.corners,before,after)
+ }
  if(patch.corners&&!valid(patch.corners))return
  if(patch.corners&&patch.auto===undefined){
  patch.auto=false
@@ -170,7 +229,12 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  }
  function assign(art:Artwork){
  const choice=analysis&&z.auto?recommend(analysis,s.width/s.height,art.width/art.height,otherZones)[0]:undefined
- update({artworkId:art.id,...(choice&&analysis?automatic(analysis,choice):{})})
+ const original=art.width/art.height
+ const reset={fit:'Contain' as const,aperture:original,zoom:100,panX:0,panY:0}
+ const before=current?frameRatio(z,ratio):planeRatio(z.corners,aspect)
+ const corners=reframe(z.corners,before,frameRatio({...z,...reset},original),true)
+ update({artworkId:art.id,...(choice&&analysis?placement(analysis,choice,original):{...reset,corners})})
+ tilt(false)
  }
  function add(){
  const zone=newZone(s.width,s.height,s.zones.length)
@@ -182,7 +246,8 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  }
  function duplicate(){
  const shift=b.x+b.w+.035+b.w<=1?b.w+.035:b.x>=b.w+.035?-b.w-.035:b.x+b.w<.95?.04:-.04
- const zone={...z,auto:false,id:crypto.randomUUID(),corners:translate(z.corners,shift,0)}
+ const corners=translate(z.corners,shift,0)
+ const zone={...z,auto:false,id:crypto.randomUUID(),corners,field:analysis?.illumination?automatic(analysis,{name:'Copy',corners}).field:z.field}
  set({...s,zones:[...s.zones,zone]});select(zone.id);show(true)
  }
  function remove(){
@@ -204,7 +269,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  if(!d)return
  const rect=board.current!.getBoundingClientRect()
  const dx=(e.clientX-d.x)/rect.width,dy=(e.clientY-d.y)/rect.height
- const corners=d.index<0?translate(d.p,dx,dy):d.p.map((p,i)=>i===d.index?{x:clamp(p.x+dx),y:clamp(p.y+dy)}:p)
+ const corners=d.index<0?translate(d.p,dx,dy):pull(d.p,d.index,dx,dy,aspect,perspective)
  update({corners},d.id)
  }
  async function importArt(f?:File){
@@ -228,16 +293,17 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  if(!loaded||busy||pending)return
  if(!images?.size||missing.length)return fail('Assign an available artwork to each used zone before exporting.')
  fail('');wait('Rendering mockup…')
- const output=document.createElement('canvas')
+ const output=canvas.current!
  try{
  await new Promise(resolve=>setTimeout(resolve,40))
- render(output,loaded.room,s.zones,loaded.art,scale,mask)
- const blob=await new Promise<Blob>((ok,no)=>output.toBlob(b=>b?.size?ok(b):no(Error('Image encoding failed. Try a smaller size.')),'image/'+format.toLowerCase(),quality/100))
+ const cached=format==='JPEG'?jpeg.current:null
+ if(!cached)render(output,loaded.room,s.zones,loaded.art,scale,mask)
+ const blob=cached??await new Promise<Blob>((ok,no)=>output.toBlob(b=>b?.size?ok(b):no(Error('Image encoding failed. Try a smaller size.')),'image/'+format.toLowerCase(),quality/100))
  downloadBlob(blob,safePart(s.name)+'.'+(format==='JPEG'?'jpg':'png'))
  notice('Mockup exported · '+output.width+' × '+output.height+' px')
- }catch(e){fail(message(e))}finally{output.width=0;wait('')}
+ }catch(e){fail(message(e))}finally{wait('')}
  }
- function slider(label:string,key:'angle'|'glass'|'thickness'|'warmth'|'border'|'shadow'|'offset'|'blur'|'light'|'ambient'|'mat',max:number,min=0){
+ function slider(label:string,key:'zoom'|'panX'|'panY'|'angle'|'glass'|'thickness'|'warmth'|'border'|'shadow'|'offset'|'blur'|'light'|'ambient'|'mat',max:number,min=0){
  return <label className="scene-range">{label}<output>{z[key]??0}{key==='angle'?'°':'%'}</output><input type="range" aria-label={label} min={min} max={max} value={z[key]??0} onChange={e=>update({[key]:+e.target.value})}/></label>
  }
  const count=s.zones.filter(a=>a.artworkId).length
@@ -261,7 +327,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  <div className="scene-listbar"><strong>{s.width} × {s.height} px</strong><button className="text-button" aria-pressed={!guides} onClick={()=>show(!guides)}><Eye size={14}/>{guides?'Hide guides':'Show guides'}</button></div>
  {analysis&&<div className="scene-suggestions">
  <span>{options.length?'Placement':'No clear wall found. Drag the corners to place manually.'}</span>
- {options.map(option=><button key={option.name} aria-pressed={!!z.auto&&option.corners.every((p,i)=>p.x===z.corners[i].x&&p.y===z.corners[i].y)} onClick={()=>apply(option)}>{option.name}</button>)}
+ {options.map(option=><button key={option.name} aria-pressed={!!z.auto&&placement(analysis,option,ratio).corners.every((p,i)=>p.x===z.corners[i].x&&p.y===z.corners[i].y)} onClick={()=>apply(option)}>{option.name}</button>)}
  <button aria-pressed={!z.auto} onClick={()=>{update({auto:false});show(true)}}>Manual</button>
  </div>}
  <div className="scene-stage">
@@ -270,14 +336,14 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  {!loaded&&<span>Loading original…</span>}
  {guides&&<>
  <svg viewBox="0 0 1 1" preserveAspectRatio="none">{s.zones.map(a=><polygon key={a.id} aria-label={'Move zone '+(s.zones.indexOf(a)+1)} points={a.corners.map(p=>p.x+','+p.y).join(' ')} onPointerDown={e=>start(e,a)} fill={a.artworkId?'transparent':'#775bcc12'} stroke={a===z?'#7954dc':'#fff'} strokeDasharray={a===z?'':'4 3'} strokeWidth={1.7} vectorEffect="non-scaling-stroke"/>)}</svg>
- {z.corners.map(({x,y},i)=><button key={i} className="scene-handle" style={{left:x*100+'%',top:y*100+'%'}} aria-label={'Corner '+(i+1)} onPointerDown={e=>start(e,z,i)} onKeyDown={e=>{
+ {z.corners.map(({x,y},i)=><button key={i} className="scene-handle" style={{cursor:perspective?'crosshair':i%2?'nesw-resize':'nwse-resize',left:x*100+'%',top:y*100+'%'}} aria-label={'Corner '+(i+1)} onPointerDown={e=>start(e,z,i)} onKeyDown={e=>{
  if(!e.key.startsWith('Arrow'))return
  e.preventDefault()
  const step=e.shiftKey?10:1
- update({corners:z.corners.map((p,k)=>k!==i?p:{x:x+step*(Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'))/s.width,y:y+step*(Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp'))/s.height})})
+ update({corners:pull(z.corners,i,step*(Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft'))/s.width,step*(Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp'))/s.height,aspect,perspective)})
  }}/>)}</>}
  </div></div>
- <p><Move size={15}/>Drag a zone to move it. Drag its corners to match the wall perspective.</p>
+ <p><Move size={15}/>{perspective?'Drag each corner to match the wall angle.':'Drag to move. Pull a corner to resize proportionally.'}</p>
  <section className="scene-export"><label>Format<select aria-label="Format" value={format} onChange={e=>encode(e.target.value)}><option>PNG</option><option>JPEG</option></select></label>
  <label>Resolution<select aria-label="Resolution" value={scale} onChange={e=>resolution(+e.target.value)}>{[1,.75,.5,.25].map(n=><option key={n} value={n}>{Math.round(s.width*n)} × {Math.round(s.height*n)} {n===1?'· Original':''}</option>)}</select></label>
  {format==='JPEG'&&<label>Quality {quality}%<input type="range" min="10" max="100" value={quality} onChange={e=>compress(+e.target.value)}/></label>}
@@ -299,17 +365,29 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  <button className="icon-button" aria-label="Delete zone" disabled={s.zones.length===1} onClick={remove}><Trash2 size={15}/></button></div></div>
  <small>{current?current.name+' · '+current.width+' × '+current.height:'Select artwork for this zone'}</small>
  {z.artworkId&&<button className="text-button" onClick={()=>update({artworkId:''})}>Clear artwork</button>}
- <div className="scene-pair">{(['w','h'] as const).map(axis=>{
- const dim=axis==='w'?s.width:s.height
- return <label key={axis}>{axis==='w'?'Width':'Height'} (px)<input type="number" min={1} max={dim} value={Math.round(b[axis]*dim)} onChange={e=>{const v=clamp(+e.target.value/dim,1/dim,1);update({corners:resize(z.corners,axis==='w'?v:b.w,axis==='h'?v:b.h)})}}/></label>
+ <div className="scene-suggestions"><button aria-pressed={!perspective} onClick={()=>tilt(false)}>Resize</button><button aria-pressed={perspective} onClick={()=>{tilt(true);show(true)}}>Perspective</button></div>
+ <label className="scene-range">Scale<output>{Math.round(Math.max(b.w,b.h)*100)}%</output><input aria-label="Scale" type="range" min="1" max="100" step=".1" value={Math.max(b.w,b.h)*100} onChange={e=>update({corners:proportional(z.corners,+e.target.value/100/Math.max(b.w,b.h))})}/></label>
+ <div className="scene-pair">{(['w','h','x','y'] as const).map(axis=>{
+ const dim=axis==='w'||axis==='x'?s.width:s.height
+ const size=axis==='w'||axis==='h'
+ return <label key={axis}>{{w:'Width',h:'Height',x:'X',y:'Y'}[axis]} (px)<input type="number" min={size?1:0} max={Math.round(dim*(size?1:1-b[axis==='x'?'w':'h']))} value={typing?.axis===axis?typing.value:Math.round(b[axis]*dim)} onBlur={()=>typeValue(undefined)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}} onChange={e=>{
+ typeValue({axis,value:e.currentTarget.value})
+ const v=e.currentTarget.valueAsNumber/dim
+ if(!Number.isFinite(v)||(size&&v<=0))return
+ update({corners:size?proportional(z.corners,v/b[axis]):translate(z.corners,axis==='x'?v-b.x:0,axis==='y'?v-b.y:0)})
+ }}/></label>
  })}</div>
- {current&&<button className="text-button" onClick={()=>{
- const ratio=current.width/current.height*s.height/s.width
- const w=Math.min(b.w,ratio)
- update({corners:resize(z.corners,w,w/ratio)})
- }}>Match artwork ratio</button>}
- <label>Artwork fit<select value={z.fit} onChange={e=>update({fit:e.target.value as Zone['fit']})}><option>Cover</option><option>Contain</option><option>Stretch</option></select></label>
- <button className="text-button" onClick={()=>update({corners:[{x:b.x,y:b.y},{x:b.x+b.w,y:b.y},{x:b.x+b.w,y:b.y+b.h},{x:b.x,y:b.y+b.h}]})}>Reset perspective</button></section>
+ {perspective&&<button className="text-button" onClick={()=>{
+ const rect=[{x:b.x,y:b.y},{x:b.x+b.w,y:b.y},{x:b.x+b.w,y:b.y+b.h},{x:b.x,y:b.y+b.h}]
+ update({corners:reframe(rect,b.w*aspect/b.h,frameRatio(z,ratio),true)});tilt(false)
+ }}>Reset perspective</button>}
+ <label>Artwork fit<select value={z.fit} onChange={e=>update({fit:e.target.value as Zone['fit'],aperture:ratio,zoom:100,panX:0,panY:0})}><option value="Contain">Contain · Full artwork</option><option value="Cover">Cover · Crop</option></select></label>
+ {z.fit==='Cover'&&<>
+ {slider('Artwork zoom','zoom',400,100)}
+ {slider('Artwork X','panX',100,-100)}
+ {slider('Artwork Y','panY',100,-100)}
+ <button className="text-button" onClick={()=>update({zoom:100,panX:0,panY:0})}>Reset crop</button></>}
+ </section>
  <section><h2>Frame &amp; mat</h2><label>Frame style<select value={z.frame} onChange={e=>update({frame:e.target.value as Zone['frame'],border:z.border||3,...(e.target.value==='None'?{mat:0,glass:0}:{})})}>{['None','Oak','Walnut','Black','White'].map(name=><option value={name} key={name}>{name==='Oak'?'Natural wood':name==='None'?'Frameless':name}</option>)}</select></label>
  {z.frame!=='None'&&slider('Frame width','border',12)}{slider('Mat width','mat',25)}
  {slider(z.frame==='None'?'Canvas thickness':'Frame depth','thickness',8)}

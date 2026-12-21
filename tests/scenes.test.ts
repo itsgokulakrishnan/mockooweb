@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {bounds,inverse,resize,translate,valid} from '../src/features/scenes/model'
+import {bounds,crop,frameRatio,newZone,proportional,pull,reframe,inverse,resize,translate,valid} from '../src/features/scenes/model'
 
 it('maps a trapezoid to its four artwork corners and perspective center',()=>{
  const p=[{x:0,y:0},{x:1,y:0},{x:.75,y:1},{x:.25,y:1}]
@@ -22,4 +22,36 @@ it('keeps moved and resized zones on the photograph',()=>{
  expect(valid(resized)).toBe(true)
  expect(bounds(resized).w).toBeCloseTo(.6)
  expect(bounds(resized).h).toBeCloseTo(.4)
+})
+
+it('keeps the mat opening at the original print ratio in either orientation',()=>{
+ const zone=newZone(1600,900)
+ for(const ratio of [.45,1,2.75]){
+ const r=frameRatio(zone,ratio)
+ const w=Math.max(1,r),h=Math.max(1,1/r)
+ const pad=(zone.mat+zone.border)/100
+ expect((w-2*pad)/(h-2*pad)).toBeCloseTo(ratio,10)
+ const p=reframe(zone.corners,.75,r)
+ expect(bounds(p).w*1600/(bounds(p).h*900)).toBeCloseTo(r)
+ }
+})
+it('locks the opposite corner and scales both axes unless perspective is explicit',()=>{
+ const p=newZone(1600,900).corners
+ const q=pull(p,2,.13,.02,16/9,false)
+ expect(q[0]).toEqual(p[0])
+ expect(bounds(q).w/bounds(p).w).toBeCloseTo(bounds(q).h/bounds(p).h)
+ expect(q[1].x).toBe(q[2].x)
+ expect(pull(p,2,.13,.02,16/9,true)[1]).toEqual(p[1])
+ expect(valid(proportional(q,100))).toBe(true)
+})
+it('keeps zoomed artwork covering the opening at both pan limits',()=>{
+ for(const pan of [-100,100]){
+ const z={...newZone(1200,900),fit:'Cover' as const,zoom:235,panX:pan,panY:-pan}
+ const rect=crop(z,900,1400,600,400)
+ expect(rect.w/rect.h).toBeCloseTo(900/1400)
+ expect(rect.x).toBeLessThanOrEqual(0)
+ expect(rect.y).toBeLessThanOrEqual(0)
+ expect(rect.x+rect.w).toBeGreaterThanOrEqual(600)
+ expect(rect.y+rect.h).toBeGreaterThanOrEqual(400)
+ }
 })
