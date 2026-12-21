@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {bounds,crop,frameRatio,newZone,proportional,pull,reframe,inverse,resize,translate,valid} from '../src/features/scenes/model'
+import {bounds,placementCorners,samplingMatrix,crop,frameRatio,newZone,proportional,pull,reframe,inverse,resize,translate,valid} from '../src/features/scenes/model'
 
 it('maps a trapezoid to its four artwork corners and perspective center',()=>{
  const p=[{x:0,y:0},{x:1,y:0},{x:.75,y:1},{x:.25,y:1}]
@@ -54,4 +54,17 @@ it('keeps zoomed artwork covering the opening at both pan limits',()=>{
  expect(rect.x+rect.w).toBeGreaterThanOrEqual(600)
  expect(rect.y+rect.h).toBeGreaterThanOrEqual(400)
  }
+})
+
+it('removes legacy skew from the print and sampling matrix unless explicitly enabled',()=>{
+ const corners=[{x:.1,y:.12},{x:.7,y:.16},{x:.74,y:.8},{x:.15,y:.76}]
+ const zone={...newZone(1500,1000),corners,angle:145,thickness:8}
+ const p=placementCorners(zone,1.5,.8)
+ const [a,b,c,d]=p
+ expect([a.x,b.x,a.y,c.y]).toEqual([d.x,c.x,b.y,d.y])
+ expect(bounds(p).w*1.5/bounds(p).h).toBeCloseTo(frameRatio(zone,.8),12)
+ const m=samplingMatrix(p)
+ expect([m[1],m[3],m[6],m[7],m[8]]).toEqual([0,0,0,0,1])
+ expect(placementCorners({...zone,perspective:true},1.5,.8)).toEqual(corners)
+ expect(placementCorners({...zone,perspective:false,angle:5,thickness:0},1.5,.8)).toEqual(p)
 })

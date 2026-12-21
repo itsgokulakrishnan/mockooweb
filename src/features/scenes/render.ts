@@ -1,4 +1,4 @@
-import {bounds,clamp,crop,frameRatio,inverse,valid,type Zone,type Point} from './model'
+import {bounds,clamp,crop,frameRatio,placementCorners,samplingMatrix,valid,type Zone,type Point} from './model'
 
 function context(canvas:HTMLCanvasElement,width:number,height:number){
  canvas.width=width;canvas.height=height
@@ -108,8 +108,9 @@ function surface(tw:number,h:number,art:ImageBitmap,z:Zone){
 }
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y)
 function place(ctx:CanvasRenderingContext2D,z:Zone,art:ImageBitmap,room:ImageBitmap,mask?:HTMLImageElement){
- if(!valid(z.corners))throw Error('Adjust the corners to form a convex print.')
- const p=z.corners.map(({x,y})=>({x:x*ctx.canvas.width,y:y*ctx.canvas.height}))
+ const corners=placementCorners(z,room.width/room.height,art.width/art.height)
+ if(!valid(corners))throw Error('Adjust the corners to form a convex print.')
+ const p=corners.map(({x,y})=>({x:x*ctx.canvas.width,y:y*ctx.canvas.height}))
  const [a,b,c,d]=p
  const w=Math.max(2,Math.ceil(Math.max(distance(a,b),distance(c,d))))
  const h=Math.max(2,Math.ceil(Math.max(distance(b,c),distance(d,a))))
@@ -162,7 +163,7 @@ function place(ctx:CanvasRenderingContext2D,z:Zone,art:ImageBitmap,room:ImageBit
  const ratio=frameRatio(z,art.width/art.height)
  const texHeight=Math.min(1.5*Math.max(h,w/ratio),16384/Math.max(ratio,1),Math.sqrt(24000000/ratio))
  const tw=Math.max(2,Math.round(texHeight*ratio)),th=Math.max(2,Math.round(texHeight))
- const source=surface(tw,th,art,z),m=inverse(p)
+ const source=surface(tw,th,art,{...z,corners}),m=samplingMatrix(p,z.perspective)
  const box=bounds(p),left=Math.floor(box.x),top=Math.floor(box.y)
  const width=Math.ceil(box.x+box.w)-left,height=Math.ceil(box.y+box.h)-top
  const warmth=(z.warmth??0)/100

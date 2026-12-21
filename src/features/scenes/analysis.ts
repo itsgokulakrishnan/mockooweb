@@ -1,5 +1,5 @@
 import {refine} from './matte'
-import {bounds,clamp,valid,type Point,type Zone} from './model'
+import {bounds,clamp,rectangle,valid,type Point,type Zone} from './model'
 export type Detected={label:string;score:number;l:number;t:number;r:number;b:number}
 type Geometry={objects:Detected[];depth:Float32Array;w:number;h:number}
 export type Analysis={
@@ -183,11 +183,12 @@ export function recommend(a:Analysis,aspect:number,ratio:number,zones:Zone[]=[])
  return b.x+b.w<other.x||other.x+other.w<b.x||b.y+b.h<other.y||other.y+other.h<b.y
  })
  }
- if(a.opening&&free(a.opening))options.push({name:'Existing frame',corners:a.opening,inset:true})
+ const opening=a.opening&&rectangle(a.opening)
+ if(opening&&free(opening))options.push({name:'Existing frame',corners:opening,inset:true})
  const furniture=a.objects.filter(o=>['Sofa','Bed','Table','Chair'].includes(o.label)).sort((a,b)=>(b.r-b.l)-(a.r-a.l))[0]
  const anchor=furniture?(furniture.l+furniture.r)/2:.5
  const ceiling=furniture?furniture.t:.86
- const corrected=clamp(ratio,.06,16)/aspect
+ const corrected=ratio/aspect
  for(const span of [.64,.55,.46,.38,.31,.24,.17]){
  const w=span*Math.min(1,corrected),h=span/Math.max(1,corrected)
  for(let j=0;j<grid*.78;j++)for(let i=0;i<grid;i++){
@@ -195,7 +196,7 @@ export function recommend(a:Analysis,aspect:number,ratio:number,zones:Zone[]=[])
  if(cx-w/2<.02||cx+w/2>.98||cy-h/2<.03||cy+h/2>.92)continue
  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sy])=>{
  const x=sx*w/2,y=sy*h/2
- return {x:cx+x+a.vertical*y,y:cy+y+x*(a.slope+a.convergence*(cy+y-.5))}
+ return {x:cx+x,y:cy+y}
  })
  if(!free(corners))continue
  // Evaluate the entire projected footprint plus space for cast shadows.
@@ -248,7 +249,7 @@ export function automatic(a:Analysis,option:Option):Partial<Zone>{
  const reference=median(field.slice())||intensity
  const size=Math.min(bounds(option.corners).w,bounds(option.corners).h)
  const inset=option.inset
- return {field:field.map(v=>clamp(v-reference,-.35,.35)),corners:option.corners,fit:'Contain',frame:inset?'None':'Black',border:inset?0:2.5,mat:inset?0:4,
+ return {field:field.map(v=>clamp(v-reference,-.35,.35)),perspective:false,corners:rectangle(option.corners),fit:'Contain',frame:inset?'None':'Black',border:inset?0:2.5,mat:inset?0:4,
  shadow:inset?0:Math.round(12+contrast*36+intensity*12),blur:Math.round(1+4*(1-contrast)+.25/size),
  offset:inset?0:Math.round(clamp(.7+contrast*4+.17/size,1,10)),angle,
  light:Math.round(90+12*reference),ambient:Math.round(20+contrast*28),warmth:Math.round(warmth*100),

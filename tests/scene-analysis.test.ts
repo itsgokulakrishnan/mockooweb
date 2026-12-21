@@ -54,3 +54,13 @@ it('rejects a misleading diagonal when multiple parallel edges agree',()=>{
  expect(Math.abs(properties.slope)).toBeLessThan(.02)
  expect(Math.abs(properties.convergence)).toBeLessThan(.02)
 })
+
+it('keeps automatic openings and wall suggestions upright even with strong perspective evidence',()=>{
+ const {analysis}=room(false)
+ const opening=[{x:.3,y:.14},{x:.7,y:.19},{x:.68,y:.6},{x:.31,y:.55}]
+ const options=recommend({...analysis,opening,slope:.24,vertical:-.18,convergence:.32},4/3,1.5)
+ expect(options.length).toBeGreaterThan(1)
+ for(const {corners:[a,b,c,d]} of options){
+ expect([a.x,b.x,a.y,c.y]).toEqual([d.x,c.x,b.y,d.y])
+ }
+})

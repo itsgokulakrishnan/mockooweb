@@ -1,5 +1,6 @@
 export type Point={x:number;y:number}
 export type Zone={
+ perspective?:boolean
  field?:number[];auto?:boolean;angle?:number;glass?:number;occlusion?:boolean;warmth?:number;thickness?:number
  id:string
  corners:Point[]
@@ -95,4 +96,29 @@ export function crop(z:Zone,width:number,height:number,aw:number,ah:number){
  const factor=Math.max(aw/width,ah/height)*(z.fit==='Cover'?(z.zoom??100)/100:1)
  const w=width*factor,h=height*factor
  return {w,h,x:(aw-w)*(1-(z.panX??0)/100)/2,y:(ah-h)*(1-(z.panY??0)/100)/2}
+}
+
+
+// Legacy corners may contain rotation, shear or projective distortion. Keep
+// only their center and available extent when reconstructing a flat print.
+export function rectangle(p:Point[],normalizedRatio?:number){
+ const b=bounds(p)
+ const w=normalizedRatio?Math.min(b.w,b.h*normalizedRatio):b.w
+ const h=normalizedRatio?Math.min(b.h,b.w/normalizedRatio):b.h
+ const x=b.x+(b.w-w)/2,y=b.y+(b.h-h)/2
+ const right=Math.min(1,x+w),bottom=Math.min(1,y+h)
+ return [{x,y},{x:right,y},{x:right,y:bottom},{x,y:bottom}]
+}
+
+export function placementCorners(zone:Zone,aspect:number,original?:number){
+ if(zone.perspective===true)return zone.corners
+ return rectangle(zone.corners,original?frameRatio(zone,original)/aspect:undefined)
+}
+
+// For straight prints the inverse is translation and diagonal scale only.
+// Never infer projective terms from old coordinates or from lighting.
+export function samplingMatrix(p:Point[],perspective=false){
+ if(perspective)return inverse(p)
+ const {x,y,w,h}=bounds(p)
+ return [1/w,0,-x/w,0,1/h,-y/h,0,0,1]
 }

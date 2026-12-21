@@ -8,7 +8,7 @@ import type {Artwork} from '../artworks/types'
 import {downloadBlob} from '../generator/zip'
 import {safePart} from '../generator/model'
 import {getScene,listScenes,importScene,deleteScene,saveScene,sceneFile} from './repository'
-import {bounds,newZone,frameRatio,planeRatio,proportional,pull,reframe,translate,valid,type Scene,type Zone,type Point} from './model'
+import {bounds,newZone,frameRatio,placementCorners,planeRatio,proportional,pull,reframe,translate,valid,type Scene,type Zone,type Point} from './model'
 import {render} from './render'
 import './scenes.css'
 
@@ -79,11 +79,11 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  const [loaded,ready]=useState<Loaded>(),[error,fail]=useState(''),[busy,wait]=useState(''),[guides,show]=useState(true)
  const [saved,mark]=useState(initial),[format,encode]=useState('PNG'),[scale,resolution]=useState(1),[quality,compress]=useState(94)
  const file=useRef<HTMLInputElement>(null),canvas=useRef<HTMLCanvasElement>(null),board=useRef<HTMLDivElement>(null)
- const [perspective,tilt]=useState(false)
  const [typing,typeValue]=useState<{axis:string;value:string}>()
  const jpeg=useRef<Blob|null>(null)
  const drag=useRef<{id:string;index:number;p:Point[];x:number;y:number}|null>(null)
  const z=s.zones.find(a=>a.id===selected)!,b=bounds(z.corners)
+ const perspective=z.perspective===true
  const [artQuery,filter]=useState('')
  const ids=JSON.stringify([...new Set(s.zones.map(a=>a.artworkId).filter(Boolean))].sort())
  const unsaved=s!==saved
@@ -124,7 +124,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  function apply(option:Option){
  if(!analysis)return
  update(placement(analysis,option,ratio))
- tilt(false)
+
  show(true)
  }
  useEffect(()=>{
@@ -138,23 +138,20 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  const art=new Map<string,ImageBitmap>()
  Promise.all([sceneFile(initial.file).then(blob=>createImageBitmap(blob)),artworkRepository.list().catch(e=>{if(live)fail(message(e));return {artworks:[]}})])
  .then(([image,data])=>{if(!live){image.close();return}room=image
- // Upgrade older scenes in memory without changing their saved wall placement.
+ // Only zones explicitly edited in Perspective mode retain a quadrilateral.
  const migrated={...initial,zones:initial.zones.map(zone=>{
- if(zone.aperture)return zone
- if(!zone.artworkId)return {...zone,fit:'Contain' as const}
  const item=data.artworks.find(v=>v.id===zone.artworkId)
- if(!item)return zone
- const original=item.width/item.height
- const fit:Zone['fit']=zone.fit==='Contain'?'Contain':'Cover'
- const next={...zone,fit,aperture:original,zoom:100,panX:0,panY:0}
- return {...next,corners:reframe(zone.corners,planeRatio(zone.corners,aspect),frameRatio(next,original),true)}
+ const original=item?item.width/item.height:undefined
+ const fit:Zone['fit']=zone.fit==='Cover'?'Cover':'Contain'
+ const next={...zone,fit,aperture:zone.aperture??original,zoom:zone.zoom??100,panX:zone.panX??0,panY:zone.panY??0}
+ return {...next,corners:placementCorners(next,aspect,original)}
  })}
  set(migrated);mark(migrated);library(data.artworks);ready({room,art})})
  .catch(e=>{if(live)fail(message(e))})
  return ()=>{live=false;room?.close();art.forEach(a=>a.close())}
  },[initial.file])
  const room=loaded?.room,images=loaded?.art
- useEffect(()=>{tilt(false);typeValue(undefined)},[selected])
+ useEffect(()=>{typeValue(undefined)},[selected])
  const [pending,loading]=useState(false)
  useEffect(()=>{
  if(!room||!images)return
@@ -227,6 +224,9 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  if(patch.artworkId!==undefined)fail('')
  set(prev=>({...prev,zones:prev.zones.map(zone=>zone.id===id?{...zone,...patch}:zone)}))
  }
+ function resetPerspective(){
+ update({perspective:false,corners:placementCorners({...z,perspective:false},aspect,current?ratio:undefined)})
+ }
  function assign(art:Artwork){
  const choice=analysis&&z.auto?recommend(analysis,s.width/s.height,art.width/art.height,otherZones)[0]:undefined
  const original=art.width/art.height
@@ -234,7 +234,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  const before=current?frameRatio(z,ratio):planeRatio(z.corners,aspect)
  const corners=reframe(z.corners,before,frameRatio({...z,...reset},original),true)
  update({artworkId:art.id,...(choice&&analysis?placement(analysis,choice,original):{...reset,corners})})
- tilt(false)
+
  }
  function add(){
  const zone=newZone(s.width,s.height,s.zones.length)
@@ -365,7 +365,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  <button className="icon-button" aria-label="Delete zone" disabled={s.zones.length===1} onClick={remove}><Trash2 size={15}/></button></div></div>
  <small>{current?current.name+' · '+current.width+' × '+current.height:'Select artwork for this zone'}</small>
  {z.artworkId&&<button className="text-button" onClick={()=>update({artworkId:''})}>Clear artwork</button>}
- <div className="scene-suggestions"><button aria-pressed={!perspective} onClick={()=>tilt(false)}>Resize</button><button aria-pressed={perspective} onClick={()=>{tilt(true);show(true)}}>Perspective</button></div>
+ <div className="scene-suggestions"><button aria-pressed={!perspective} onClick={()=>{if(perspective)resetPerspective()}}>Resize</button><button aria-pressed={perspective} onClick={()=>{update({perspective:true,auto:false});show(true)}}>Perspective</button></div>
  <label className="scene-range">Scale<output>{Math.round(Math.max(b.w,b.h)*100)}%</output><input aria-label="Scale" type="range" min="1" max="100" step=".1" value={Math.max(b.w,b.h)*100} onChange={e=>update({corners:proportional(z.corners,+e.target.value/100/Math.max(b.w,b.h))})}/></label>
  <div className="scene-pair">{(['w','h','x','y'] as const).map(axis=>{
  const dim=axis==='w'||axis==='x'?s.width:s.height
@@ -377,10 +377,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  update({corners:size?proportional(z.corners,v/b[axis]):translate(z.corners,axis==='x'?v-b.x:0,axis==='y'?v-b.y:0)})
  }}/></label>
  })}</div>
- {perspective&&<button className="text-button" onClick={()=>{
- const rect=[{x:b.x,y:b.y},{x:b.x+b.w,y:b.y},{x:b.x+b.w,y:b.y+b.h},{x:b.x,y:b.y+b.h}]
- update({corners:reframe(rect,b.w*aspect/b.h,frameRatio(z,ratio),true)});tilt(false)
- }}>Reset perspective</button>}
+ {perspective&&<button className="text-button" onClick={resetPerspective}>Reset perspective</button>}
  <label>Artwork fit<select value={z.fit} onChange={e=>update({fit:e.target.value as Zone['fit'],aperture:ratio,zoom:100,panX:0,panY:0})}><option value="Contain">Contain · Full artwork</option><option value="Cover">Cover · Crop</option></select></label>
  {z.fit==='Cover'&&<>
  {slider('Artwork zoom','zoom',400,100)}
