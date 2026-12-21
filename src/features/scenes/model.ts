@@ -1,11 +1,11 @@
 export type Point={x:number;y:number}
 export type Zone={
- auto?:boolean;angle?:number;glass?:number;occlusion?:boolean;warmth?:number;thickness?:number
+ field?:number[];auto?:boolean;angle?:number;glass?:number;occlusion?:boolean;warmth?:number;thickness?:number
  id:string
  corners:Point[]
  artworkId:string
  fit:'Cover'|'Contain'|'Stretch'
- frame:'None'|'Oak'|'Black'|'White'
+ frame:'None'|'Oak'|'Walnut'|'Black'|'White'
  border:number
  mat:number
  shadow:number

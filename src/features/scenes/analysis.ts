@@ -1,9 +1,10 @@
+import {refine} from './matte'
 import {bounds,clamp,valid,type Point,type Zone} from './model'
 export type Detected={label:string;score:number;l:number;t:number;r:number;b:number}
 type Geometry={objects:Detected[];depth:Float32Array;w:number;h:number}
 export type Analysis={
  version:1;depth:boolean;objects:Detected[];light:{angle:number;intensity:number;warmth:number;contrast:number}
- wall:number[];mask:string;opening?:Point[];slope:number;convergence:number;vertical:number
+ illumination?:number[];wall:number[];mask:string;opening?:Point[];slope:number;convergence:number;vertical:number
 }
 export type Option={name:string;corners:Point[];inset?:boolean}
 const grid=40
@@ -97,9 +98,28 @@ export function measure(pixels:Uint8ClampedArray,w:number,h:number,geometry?:Geo
  }
  const horizontal=lines(gray,w,h,false),verticals=lines(gray,w,h,true)
  const opening=findOpening(horizontal,verticals,gray,w,h)
- const slope=horizontal[0]?.m||0,vertical=verticals[0]?.m||0
- const top=horizontal[0],bottom=horizontal.find(l=>Math.abs(l.b-top.b)>.17)
- const convergence=bottom?clamp((bottom.m-top.m)/(bottom.b-top.b),-.38,.38):0
+ // Seek a family of lines sharing a vanishing point. A lone furniture
+ // edge is insufficient evidence of convergence.
+ function family(edges:Line[]){
+ let slope=edges[0]?.m??0,convergence=0,best=-1
+ for(const a of edges)for(const b of edges){
+ if(a!==b&&Math.abs(a.b-b.b)<.18)continue
+ const c=a===b?0:(a.m-b.m)/(a.b-b.b)
+ if(Math.abs(c)>.45)continue
+ const s=a.m-c*(a.b-.5)
+ let support=0,n=0
+ for(const edge of edges){
+ const error=Math.abs(edge.m-s-c*(edge.b-.5))
+ if(error>.026)continue
+ support+=edge.score**2*(1-(error/.026)**2);n++
+ }
+ if(c!==0&&n<3)continue
+ const score=support/(1+Math.abs(c)*1.8+Math.abs(s)*.7)
+ if(score>best){best=score;slope=s;convergence=c}
+ }
+ return {slope,convergence}
+ }
+ const {slope,convergence}=family(horizontal),vertical=family(verticals).slope
  // Fit a robust inverse-depth plane from low-texture samples across the upper wall.
  const bins=Array.from({length:12},()=>[] as number[])
  for(let y=0;y<h*.67;y++)for(let x=0;x<w;x++){
@@ -109,7 +129,7 @@ export function measure(pixels:Uint8ClampedArray,w:number,h:number,geometry?:Geo
  const cols=bins.map((bin,i)=>({x:(i+.5)/12,d:median(bin,.35),count:bin.length})).filter(v=>v.count>10)
  const slopes=cols.flatMap(a=>cols.filter(b=>b.x-a.x>.24).map(b=>(b.d-a.d)/(b.x-a.x)))
  const dx=clamp(median(slopes),-.85,.85),base=median(cols.map(col=>col.d-dx*(col.x-.5)))
- const mask=new Uint8ClampedArray(n),wall=Array(grid*grid).fill(0),counts=wall.slice()
+ const mask=new Uint8ClampedArray(n),wall=Array(grid*grid).fill(0),counts=wall.slice(),flux=wall.slice(),weights=wall.slice()
  let r=0,b=0,count=0,brightness=0,sx=0,sy=0,xx=0,yy=0
  const lights:number[]=[]
  for(let i=0;i<n;i++){
@@ -122,6 +142,7 @@ export function measure(pixels:Uint8ClampedArray,w:number,h:number,geometry?:Geo
  const idx=Math.floor(y*grid)*grid+Math.floor(x*grid)
  wall[idx]+=(1-foreground)*(1-cost)*(obj ? .05 : 1)*(gray[i]<16||gray[i]>251 ? .38 : 1)
  counts[idx]++
+ if(!obj&&foreground<.2&&cost<.45){flux[idx]+=gray[i];weights[idx]++}
  if(y>.78||foreground>.35||obj||cost>.8)continue
  const lum=gray[i]/255
  lights.push(lum);brightness+=lum;r+=pixels[i*4];b+=pixels[i*4+2];count++
@@ -132,7 +153,8 @@ export function measure(pixels:Uint8ClampedArray,w:number,h:number,geometry?:Geo
  const angle=Math.round(Math.atan2(Math.max(.003,-gy+.005),-gx)*180/Math.PI)
  const contrast=clamp(median(lights,.91)-median(lights,.09))
  const warmth=clamp((r-b)/Math.max(1,r+b),-.22,.22)
- return {mask,properties:{version:1 as const,objects,opening,depth:!!geometry,light:{angle,intensity,contrast,warmth},
+ const illumination=flux.map((v,i)=>weights[i]?Math.round(v/weights[i]):-1)
+ return {mask,properties:{illumination,version:1 as const,objects,opening,depth:!!geometry,light:{angle,intensity,contrast,warmth},
  slope,vertical,convergence,wall:wall.map((v,i)=>Math.round(v*100/Math.max(1,counts[i])))}}
 }
 export async function analyse(room:ImageBitmap):Promise<Analysis>{
@@ -149,7 +171,7 @@ export async function analyse(room:ImageBitmap):Promise<Analysis>{
  frame.data[4*i]=frame.data[4*i+1]=frame.data[4*i+2]=255;frame.data[4*i+3]=mask[i]
  }
  ctx.putImageData(frame,0,0)
- return {...properties,mask:geometry?canvas.toDataURL('image/png'):''}
+ return {...properties,mask:geometry?refine(room,canvas):''}
 }
 
 export function recommend(a:Analysis,aspect:number,ratio:number,zones:Zone[]=[]){
@@ -173,16 +195,22 @@ export function recommend(a:Analysis,aspect:number,ratio:number,zones:Zone[]=[])
  if(cx-w/2<.02||cx+w/2>.98||cy-h/2<.03||cy+h/2>.92)continue
  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([sx,sy])=>{
  const x=sx*w/2,y=sy*h/2
- return {x:cx+x+a.vertical*y,y:cy+y+x*(a.slope+a.convergence*y)}
+ return {x:cx+x+a.vertical*y,y:cy+y+x*(a.slope+a.convergence*(cy+y-.5))}
  })
  if(!free(corners))continue
- let total=0,count=0,blocked=0
- for(let y=Math.floor((cy-h/2)*grid);y<(cy+h/2)*grid;y++)for(let x=Math.floor((cx-w/2)*grid);x<(cx+w/2)*grid;x++){
+ // Evaluate the entire projected footprint plus space for cast shadows.
+ const footprint=bounds(corners)
+ const gap=Math.min(.018,span*.055)
+ const left=Math.floor((footprint.x-gap)*grid),right=Math.ceil((footprint.x+footprint.w+gap)*grid)
+ const top=Math.floor((footprint.y-gap)*grid),bottom=Math.ceil((footprint.y+footprint.h+gap)*grid)
+ if(left<0||top<0||right>grid||bottom>grid)continue
+ let total=0,count=0,blocked=0,clutter=0
+ for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
  const v=a.wall[y*grid+x]/100
- total+=v;count++;if(v<.28)blocked++
+ total+=v;count++;if(v<.28)blocked++;if(v<.7)clutter++
  }
  if(total/count<.46||blocked/count>.17)continue
- const score=total/count-1.7*blocked/count+.88*span-.38*Math.abs(cx-anchor)-.56*Math.abs(cy-ceiling*.48)-Math.max(0,cy+h/2-ceiling)*2
+ const score=total/count-2.4*blocked/count-.96*clutter/count+.82*span-.38*Math.abs(cx-anchor)-.56*Math.abs(cy-ceiling*.48)-Math.max(0,cy+h/2-ceiling)*2
  candidates.push({name:'',corners,score})
  }
  }
@@ -199,11 +227,30 @@ export function recommend(a:Analysis,aspect:number,ratio:number,zones:Zone[]=[])
 }
 export function automatic(a:Analysis,option:Option):Partial<Zone>{
  const {intensity,contrast,angle,warmth}=a.light
+ const box=bounds(option.corners)
+ // Interpolate a low-frequency irradiance field from unobstructed wall
+ // samples. Never project high-frequency wallpaper onto the printed surface.
+ const field:number[]=[]
+ if(a.illumination){
+ for(let j=0;j<5;j++)for(let i=0;i<5;i++){
+ const cx=(box.x+box.w*i/4)*grid,cy=(box.y+box.h*j/4)*grid
+ let weight=0,sum=0
+ for(let y=Math.max(0,Math.floor(cy)-4);y<Math.min(grid,cy+5);y++)
+ for(let x=Math.max(0,Math.floor(cx)-4);x<Math.min(grid,cx+5);x++){
+ const l=a.illumination[y*grid+x]
+ if(l<0)continue
+ const k=Math.exp(-((x+.5-cx)**2+(y+.5-cy)**2)/6)*a.wall[y*grid+x]/100
+ weight+=k;sum+=k*l
+ }
+ field.push(weight?sum/weight/255:intensity)
+ }
+ }
+ const reference=median(field.slice())||intensity
  const size=Math.min(bounds(option.corners).w,bounds(option.corners).h)
  const inset=option.inset
- return {corners:option.corners,fit:'Contain',frame:inset?'None':'Black',border:inset?0:2.5,mat:inset?0:4,
+ return {field:field.map(v=>clamp(v-reference,-.35,.35)),corners:option.corners,fit:'Contain',frame:inset?'None':'Black',border:inset?0:2.5,mat:inset?0:4,
  shadow:inset?0:Math.round(12+contrast*36+intensity*12),blur:Math.round(1+4*(1-contrast)+.25/size),
  offset:inset?0:Math.round(clamp(.7+contrast*4+.17/size,1,10)),angle,
- light:Math.round(91+11*intensity),ambient:Math.round(9+contrast*23),warmth:Math.round(warmth*100),
+ light:Math.round(90+12*reference),ambient:Math.round(20+contrast*28),warmth:Math.round(warmth*100),
  thickness:inset?0:2,occlusion:a.depth,glass:0,auto:true}
 }

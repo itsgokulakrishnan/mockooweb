@@ -161,7 +161,10 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  },[s,loaded,mask])
  function update(patch:Partial<Zone>,id=selected){
  if(patch.corners&&!valid(patch.corners))return
- if(patch.corners&&patch.auto===undefined)patch.auto=false
+ if(patch.corners&&patch.auto===undefined){
+ patch.auto=false
+ if(analysis?.illumination)patch.field=automatic(analysis,{name:'Manual',corners:patch.corners}).field
+ }
  if(patch.artworkId!==undefined)fail('')
  set(prev=>({...prev,zones:prev.zones.map(zone=>zone.id===id?{...zone,...patch}:zone)}))
  }
@@ -307,7 +310,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  }}>Match artwork ratio</button>}
  <label>Artwork fit<select value={z.fit} onChange={e=>update({fit:e.target.value as Zone['fit']})}><option>Cover</option><option>Contain</option><option>Stretch</option></select></label>
  <button className="text-button" onClick={()=>update({corners:[{x:b.x,y:b.y},{x:b.x+b.w,y:b.y},{x:b.x+b.w,y:b.y+b.h},{x:b.x,y:b.y+b.h}]})}>Reset perspective</button></section>
- <section><h2>Frame &amp; mat</h2><label>Frame style<select value={z.frame} onChange={e=>update({frame:e.target.value as Zone['frame'],border:z.border||3})}>{['None','Oak','Black','White'].map(name=><option key={name}>{name}</option>)}</select></label>
+ <section><h2>Frame &amp; mat</h2><label>Frame style<select value={z.frame} onChange={e=>update({frame:e.target.value as Zone['frame'],border:z.border||3,...(e.target.value==='None'?{mat:0,glass:0}:{})})}>{['None','Oak','Walnut','Black','White'].map(name=><option value={name} key={name}>{name==='Oak'?'Natural wood':name==='None'?'Frameless':name}</option>)}</select></label>
  {z.frame!=='None'&&slider('Frame width','border',12)}{slider('Mat width','mat',25)}
  {slider(z.frame==='None'?'Canvas thickness':'Frame depth','thickness',8)}
  {slider('Glass reflection','glass',50)}</section>

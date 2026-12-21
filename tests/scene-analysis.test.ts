@@ -34,3 +34,23 @@ it('directs shadows away from the brighter side of the room',()=>{
  expect(angles[0]).toBeLessThan(90)
  expect(angles[1]).toBeGreaterThan(90)
 })
+
+it('uses the placement area to sample broad lighting without copying artwork textures',()=>{
+ const {analysis}=room(false)
+ const options=recommend(analysis,4/3,1.5)
+ const field=automatic(analysis,options[0]).field!
+ expect(field).toHaveLength(25)
+ expect(field[0]).toBeGreaterThan(field[4])
+ expect(field.every(v=>Number.isFinite(v)&&Math.abs(v)<=.35)).toBe(true)
+})
+it('rejects a misleading diagonal when multiple parallel edges agree',()=>{
+ const w=240,h=180,pixels=new Uint8ClampedArray(w*h*4)
+ for(let i=0;i<w*h;i++){
+ const y=Math.floor(i/w),x=i%w
+ const v=y===Math.round(20+.12*x)||[65,110,148].includes(y)?30:180
+ pixels.set([v,v,v,255],4*i)
+ }
+ const {properties}=measure(pixels,w,h)
+ expect(Math.abs(properties.slope)).toBeLessThan(.02)
+ expect(Math.abs(properties.convergence)).toBeLessThan(.02)
+})

@@ -13,10 +13,10 @@ function surface(w:number,h:number,art:ImageBitmap,z:Zone){
  const pad=border+edge*z.mat/100
  ctx.fillStyle='#faf8f2';ctx.fillRect(0,0,w,h)
  if(border){
- const colors={Oak:['#835029','#cc9963','#a97140'],White:['#bcbab5','#fff','#eae7df'],Black:['#121216','#454448','#212125'],None:[]}[z.frame]
+ const colors={Walnut:['#42271b','#77503a','#593728'],Oak:['#9f7248','#d1a779','#b4885e'],White:['#bcbab5','#fff','#eae7df'],Black:['#121216','#454448','#212125'],None:[]}[z.frame]
  const direction=(z.angle??60)*Math.PI/180
  const center=w*.5,mid=h*.5
- const gradient=ctx.createLinearGradient(center-w*Math.cos(direction),mid-h*Math.sin(direction),center+w*Math.cos(direction),mid+h*Math.sin(direction))
+ const gradient=ctx.createLinearGradient(center+w*Math.cos(direction),mid+h*Math.sin(direction),center-w*Math.cos(direction),mid-h*Math.sin(direction))
  colors.forEach((c,i)=>gradient.addColorStop(i/2,c))
  ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h)
  // Four mitred rails, shaded according to their normals.
@@ -27,13 +27,31 @@ function surface(w:number,h:number,art:ImageBitmap,z:Zone){
  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W,0);ctx.lineTo(W-border,border);ctx.lineTo(border,border);ctx.closePath();ctx.clip()
  const lit=Math.sin(direction-i*Math.PI/2)
  ctx.fillStyle=lit>0?'white':'black';ctx.globalAlpha=Math.abs(lit)*.14;ctx.fillRect(0,0,W,H)
- ctx.globalAlpha=.32;ctx.fillRect(0,0,W,Math.max(.6,border*.09))
- if(z.frame==='Oak'){
- for(let j=1;j<border;j+=1.25){
- ctx.globalAlpha=.035+.045*Math.abs(Math.sin(j*15.24));ctx.fillStyle=Math.sin(j*2.64)>0?'#50250a':'#ffeac4'
- ctx.fillRect(0,j,W,.85)
+ if(z.frame==='Oak'||z.frame==='Walnut'){
+ // Grain follows each rail into the mitres. Normalized frequencies keep
+ // the same board pattern when switching from preview to full resolution.
+ const lines=Math.min(110,Math.max(18,Math.round(border)))
+ for(let k=0;k<lines;k++){
+ const t=k/lines
+ ctx.globalAlpha=.04+.09*Math.abs(Math.sin(k*15.24));ctx.strokeStyle=Math.sin(k*2.64)>0?'#301603':'#ffeac4'
+ ctx.lineWidth=Math.max(.45,border/lines*.85)
+ ctx.beginPath()
+ for(let j=0;j<=48;j++){
+ const u=j/48
+ const grain=t+.017*Math.sin(u*19+t*11+i)+.024*Math.sin(u*6+t*3)+.006*Math.cos(u*42+t*12)
+ ctx.lineTo(u*W,border*grain)
+ }
+ ctx.stroke()
  }
  }
+ const bevel=ctx.createLinearGradient(0,0,0,border)
+ ctx.globalAlpha=1
+ for(const [stop,v] of [[0,-.23],[.04,.38*lit+.08],[.16,.09*lit],[.23,0],[.76,0],[.83,.06],[.92,-lit*.26-.07],[1,-.52]]){
+ bevel.addColorStop(stop,'rgba('+(v>0?'255,250,239':'15,8,4')+','+Math.abs(v)+')')
+ }
+ ctx.fillStyle=bevel;ctx.fillRect(0,0,W,border)
+ ctx.strokeStyle='#190e0835';ctx.lineWidth=Math.max(.5,border*.036)
+ ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(border,border);ctx.stroke()
  ctx.restore()
  }
  ctx.fillStyle='#f9f7f2';ctx.fillRect(border,border,w-2*border,h-2*border)
@@ -44,11 +62,33 @@ function surface(w:number,h:number,art:ImageBitmap,z:Zone){
  ctx.save();ctx.beginPath();ctx.rect(pad,pad,aw,ah);ctx.clip()
  ctx.drawImage(art,(w-dw)/2,(h-dh)/2,dw,dh)
  ctx.restore()
- if(border){
- ctx.shadowColor='#0007';ctx.shadowBlur=border*.6;ctx.shadowOffsetY=border*.16
- ctx.strokeStyle='#0005';ctx.lineWidth=Math.max(1,border*.07)
- ctx.strokeRect(border,border,w-2*border,h-2*border)
+ // Recessed mat and cast shading from the frame lip. Clip the inner
+ // falloff to the opening so it cannot darken the bevel itself.
+ const direction=(z.angle??60)*Math.PI/180
+ function recess(x:number,y:number,width:number,height:number,depth:number,strength:number){
+ ctx.save();ctx.beginPath();ctx.rect(x,y,width,height);ctx.clip()
+ for(let i=0;i<4;i++){
+ ctx.save()
+ ctx.translate(x+[0,width,width,0][i],y+[0,0,height,height][i]);ctx.rotate(i*Math.PI/2)
+ const light=Math.sin(direction-i*Math.PI/2)
+ const size=depth*(.55+Math.max(0,light))
+ const shade=ctx.createLinearGradient(0,0,0,size)
+ shade.addColorStop(0,'rgba(17,11,6,'+strength+')')
+ shade.addColorStop(.3,'rgba(17,11,6,'+strength*(.25+.36*Math.max(0,light))+')')
+ shade.addColorStop(1,'rgba(17,11,6,0)')
+ ctx.fillStyle=shade;ctx.fillRect(0,0,i%2?height:width,size)
+ ctx.restore()
  }
+ ctx.restore()
+ }
+ if(z.mat){
+ const innerW=Math.min(aw,dw),innerH=Math.min(ah,dh)
+ const x=(w-innerW)/2,y=(h-innerH)/2
+ ctx.lineWidth=Math.max(.8,edge*.0025)
+ ctx.strokeStyle='#fffdf5';ctx.strokeRect(x,y,innerW,innerH)
+ recess(x,y,innerW,innerH,edge*.006,.32)
+ }
+ if(border)recess(border,border,w-2*border,h-2*border,border*.68,.52)
  if(z.glass){
  // Reflect a broad window and mullion on the glazing, staying inside the rails.
  const dx=Math.cos((z.angle??60)*Math.PI/180)>0?1:-1
@@ -76,12 +116,21 @@ function place(ctx:CanvasRenderingContext2D,z:Zone,art:ImageBitmap,room:ImageBit
  const dx=Math.cos(angle),dy=Math.sin(angle)
  const thickness=(z.thickness??0)*unit
  const cast=z.offset*unit*(1+thickness/unit*.1)
- const depthX=thickness*clamp((.5-(a.x+c.x)/2/ctx.canvas.width)*1.8+dx*.35,-1,1)
- const depthY=thickness*clamp((.6-(a.y+c.y)/2/ctx.canvas.height)*1.4+.18,-1,1)
+ // The extrusion follows the wall normal, independent of the lamp direction.
+ const yaw=(distance(b,c)-distance(a,d))/w
+ const pitch=(distance(c,d)-distance(a,b))/h
+ const depthX=thickness*clamp((.5-(a.x+c.x)/2/ctx.canvas.width)*1.3+yaw*2,-1,1)
+ const depthY=thickness*clamp((.6-(a.y+c.y)/2/ctx.canvas.height)*1.2+.08+pitch*2,-1,1)
  if(z.shadow){
  ctx.save()
  const outside=new Path2D(path);outside.rect(0,0,ctx.canvas.width,ctx.canvas.height)
  ctx.clip(outside,'evenodd')
+ // A wide ambient occlusion lobe, directional penumbra and tight
+ // contact core have separate falloff lengths.
+ ctx.shadowBlur=Math.max(.8,thickness*2.2+unit)
+ ctx.shadowColor='rgba(18,14,12,'+z.shadow/100*.38+')'
+ ctx.shadowOffsetX=depthX;ctx.shadowOffsetY=depthY
+ ctx.fill(path)
  for(const contact of [false,true]){
  ctx.shadowBlur=contact?Math.max(.6,unit*.68):z.blur*unit+thickness*.35
  ctx.shadowColor='rgba(20,13,8,'+z.shadow/100*(contact ? .78 : .87)+')'
@@ -98,7 +147,7 @@ function place(ctx:CanvasRenderingContext2D,z:Zone,art:ImageBitmap,room:ImageBit
  if(nx*depthX+ny*depthY<=0)continue
  const light=(1-(nx*dx+ny*dy)/Math.hypot(nx,ny))*.5
  ctx.beginPath();ctx.moveTo(u.x,u.y);ctx.lineTo(v.x,v.y);ctx.lineTo(v.x+depthX,v.y+depthY);ctx.lineTo(u.x+depthX,u.y+depthY);ctx.closePath()
- ctx.fillStyle={Black:'#211f20',Oak:'#97613d',White:'#dfdcd6',None:'#ddd6c7'}[z.frame];ctx.fill()
+ ctx.fillStyle={Black:'#211f20',Walnut:'#65402c',Oak:'#97613d',White:'#dfdcd6',None:'#ddd6c7'}[z.frame];ctx.fill()
  ctx.fillStyle='rgba(0,0,0,'+(.48-light*.42)+')';ctx.fill()
  }
  }
@@ -117,8 +166,18 @@ function place(ctx:CanvasRenderingContext2D,z:Zone,art:ImageBitmap,room:ImageBit
  const frame=ctx.getImageData(left,top+row,width,rows),out=frame.data
  for(let y=0;y<rows;y++)for(let x=0;x<width;x++){
  const target=4*(y*width+x)
- const luminance=(out[target]*.2126+out[target+1]*.7152+out[target+2]*.0722)/255
- const gain=z.light/100*(1+z.ambient/100*(luminance-.72))
+ const f=z.field
+ let irradiance=0
+ if(f?.length===25){
+ const X=clamp((x+left-box.x)/box.w)*4,Y=clamp((y+row+top-box.y)/box.h)*4
+ const i=Math.min(3,Math.floor(X)),j=Math.min(3,Math.floor(Y)),idx=j*5+i
+ const tx=X-i,ty=Y-j
+ irradiance=(1-ty)*((1-tx)*f[idx]+tx*f[idx+1])+ty*((1-tx)*f[idx+5]+tx*f[idx+6])
+ }else if(!f){
+ // Legacy hand-tuned scenes used the luminance directly under the print.
+ irradiance=(out[target]*.2126+out[target+1]*.7152+out[target+2]*.0722)/255-.72
+ }
+ const gain=z.light/100*(1+z.ambient/100*irradiance)
  let red=0,green=0,blue=0,n=0
  for(let sample=0;sample<4;sample++){
  const X=x+left+.25+(sample%2)*.5,Y=y+row+top+.25+(sample>>1)*.5
