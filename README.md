@@ -90,8 +90,12 @@ A fresh library starts empty. Samples are optional during onboarding.
 ## Supabase deployment
 
 1. Create a dedicated Supabase project. Create a private Storage bucket named
-   `mockoo` and configure file limits to accommodate your PSDs. The API accepts
-   up to 100 MiB per binary upload and 16 MiB per metadata request.
+   `mockoo` and configure its per-file limit to at least 500 MiB. PSD templates
+   are limited to 500 MiB. Hosted files larger than 4 MiB upload directly to
+   Supabase Storage and download via short-lived signed URLs, bypassing hosting
+   provider request-body limits. The API accepts up to 500 MiB for local binary
+   uploads and 16 MiB per metadata request. Your Supabase plan must support the
+   configured file size.
 2. Use `.env.example` as a variable list. Supply `VITE_SUPABASE_URL` and
    `VITE_SUPABASE_PUBLISHABLE_KEY` at build time. Set `SUPABASE_URL` to the
    same project and supply `SUPABASE_SERVICE_ROLE_KEY` and `DATABASE_URL`
@@ -125,13 +129,13 @@ A fresh library starts empty. Samples are optional during onboarding.
 ## Persistence and rendering
 
 The database stores indexed metadata, version history and workspace-scoped
-relationships. Files are addressed by SHA-256 within each workspace. Local
-files and Supabase Storage use the same reference format. SQL writes in a
-batch commit together. Binary uploads precede the transaction. Back up the
-database and file store together. Soft deletion and replacement retain
-source revisions for regeneration. Storage figures describe active library
-entries. Orphaned uploads and historical revisions have no automatic garbage
-collector.
+relationships. Files uploaded through the API are addressed by SHA-256;
+larger hosted uploads use random opaque IDs to avoid buffering through the
+hosting provider. Both are scoped to the workspace. SQL writes in a batch
+commit together. Binary uploads precede the transaction. Back up the database
+and file store together. Soft deletion and replacement retain source revisions
+for regeneration. Storage figures describe active library entries. Orphaned
+uploads and historical revisions have no automatic garbage collector.
 
 Metadata reads use bounded SQL pages. The dashboard queries live totals.
 Library search can request matching IDs from PostgreSQL. Joined filters,

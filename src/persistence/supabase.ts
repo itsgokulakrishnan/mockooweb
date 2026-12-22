@@ -24,6 +24,10 @@ export async function token(){
  if(!data.session)throw Error('Sign in required')
  return data.session.access_token
 }
+export async function uploadSignedFile(path:string,uploadToken:string,file:Blob){
+ const {error}=await (await client()).storage.from('mockoo').uploadToSignedUrl(path,uploadToken,file,{contentType:file.type||'application/octet-stream'})
+ if(error)throw error
+}
 export const account:Auth={
  enabled:true,
  async session(){

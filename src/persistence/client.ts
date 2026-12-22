@@ -1,3 +1,4 @@
+import {hosted,uploadSignedFile} from './supabase'
 export type Change={table:string;id:string;data?:any;insert?:boolean}
 export type Workspace={id:string;role:string;user:string;email?:string;hosted:boolean;remote?:boolean;workspaces:{id:string;name:string}[]}
 export let workspace:Workspace|undefined
@@ -28,8 +29,22 @@ export async function init(token:typeof getToken){
  }
  return workspace!
 }
-export const upload=async(blob:Blob):Promise<string>=>(await request('upload',blob)).id
-export const download=(id:string):Promise<Blob>=>request('download',{id})
+export async function upload(blob:Blob):Promise<string>{
+ if(hosted&&blob.size>4*1024*1024){
+  const type=blob.type||'application/octet-stream'
+  const {id,path,token}=await request('upload-url',{size:blob.size,type})
+  await uploadSignedFile(path,token,blob)
+  return (await request('upload-complete',{id,size:blob.size,type})).id
+ }
+ return (await request('upload',blob)).id
+}
+export async function download(id:string):Promise<Blob>{
+ if(!hosted)return request('download',{id})
+ const {url}=await request('download-url',{id})
+ const response=await fetch(url,{cache:'no-store',credentials:'omit'})
+ if(!response.ok)throw Error('Could not download stored file (HTTP '+response.status+').')
+ return response.blob()
+}
 async function pack(obj:any):Promise<any>{
  if(typeof obj==='string'&&obj.startsWith('data:image/')&&obj.includes(';base64,')){
  const blob=await (await fetch(obj)).blob()

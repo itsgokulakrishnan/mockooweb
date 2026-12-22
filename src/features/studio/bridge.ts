@@ -13,7 +13,8 @@ export async function withEditor<T>(source:Blob,signal:AbortSignal,work:(editor:
  frame.setAttribute('aria-hidden','true')
  frame.tabIndex=-1
  frame.style.cssText='position:fixed;left:-2000px;top:0;width:1024px;height:768px;border:0;pointer-events:none'
- const editor=new Editor(frame,signal)
+ const commandTimeout=Math.min(10*60_000,45_000+Math.max(0,Math.ceil(source.size/(50*1024*1024))-1)*60_000)
+ const editor=new Editor(frame,signal,commandTimeout)
  try{
  await editor.command('Initialize Photopea')
  await editor.command('Open PSD',await source.arrayBuffer())
@@ -21,7 +22,7 @@ export async function withEditor<T>(source:Blob,signal:AbortSignal,work:(editor:
  }finally{frame.remove()}
 }
 class Editor{
- constructor(private frame:HTMLIFrameElement,private signal:AbortSignal){}
+ constructor(private frame:HTMLIFrameElement,private signal:AbortSignal,private timeoutMs:number){}
  command(stage:string,data?:ArrayBuffer|string,tag?:string){
  const {frame,signal}=this
  signal.throwIfAborted()
@@ -42,13 +43,14 @@ class Editor{
  }catch{fail('Invalid script response.')}
  }else if(e.data==='done'&&received){clear();resolve({value,image})}
  }
- const timer=setTimeout(()=>fail('Photopea timed out. Check network access, file size and layer support.'),45000)
+ const timer=setTimeout(()=>fail('Photopea timed out. Check network access, file size and layer support.'),this.timeoutMs)
  window.addEventListener('message',listen);signal.addEventListener('abort',cancel,{once:true})
  try{
  if(data===undefined){
  frame.src=PHOTOPEA_ORIGIN+'/#%7B%7D'
  document.body.append(frame)
- }else frame.contentWindow!.postMessage(data,PHOTOPEA_ORIGIN)
+ }else if(data instanceof ArrayBuffer)frame.contentWindow!.postMessage(data,PHOTOPEA_ORIGIN,[data])
+ else frame.contentWindow!.postMessage(data,PHOTOPEA_ORIGIN)
  }catch(e){fail(String(e))}
  })
  }

@@ -1,7 +1,8 @@
-import {createHash} from 'node:crypto'
+import {createHash,randomBytes} from 'node:crypto'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 const tables=new Set(['scenes','templates','artworks','collections','outputs','projects','drafts','preferences','user_preferences','jobs','stores','products','integrations','versions'])
+export const MAX_ASSET_BYTES=500*1024*1024
 function check(t){if(!tables.has(t))throw Error('Invalid resource')}
 export async function list(q,w,{table,id,offset=0,limit=200,search='',filters={},idsOnly=false,newest=false,archived=false}){
  check(table)
@@ -98,6 +99,42 @@ export async function file(q,w,role,id,bytes,type,dir,cloud){
  }
  await put(q,w,'files',id,{id,size:bytes.length,type})
  return {id}
+}
+
+function validateAsset(size,type){
+ if(!Number.isSafeInteger(size)||size<1||size>MAX_ASSET_BYTES)throw Error('Files must be no larger than 500 MB.')
+ if(typeof type!=='string'||type.length>127||!/^[a-zA-Z0-9!#$&^_.+-]+\/[a-zA-Z0-9!#$&^_.+-]+$/.test(type))throw Error('Invalid file type.')
+}
+function validateAssetId(id){
+ if(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))throw Error('Invalid file id')
+}
+export async function createUploadUrl(role,{size,type},cloud,w){
+ if(role==='viewer')throw Error('Read-only workspace')
+ if(!cloud)throw Error('Direct uploads require hosted storage.')
+ validateAsset(size,type)
+ const id=randomBytes(32).toString('hex')
+ const {data,error}=await cloud.storage.from('mockoo').createSignedUploadUrl(w+'/'+id,{upsert:false})
+ if(error)throw error
+ return {id,path:data.path,token:data.token}
+}
+export async function completeUpload(q,w,role,{id,size,type},cloud){
+ if(role==='viewer')throw Error('Read-only workspace')
+ if(!cloud)throw Error('Direct uploads require hosted storage.')
+ validateAssetId(id);validateAsset(size,type)
+ const {data,error}=await cloud.storage.from('mockoo').info(w+'/'+id)
+ if(error)throw error
+ if(Number(data.size)!==size||(data.content_type&&data.content_type!==type))throw Error('Uploaded file size or type did not match.')
+ await put(q,w,'files',id,{id,size,type})
+ return {id}
+}
+export async function signedDownloadUrl(q,w,id,cloud){
+ validateAssetId(id)
+ if(!cloud)throw Error('Signed downloads require hosted storage.')
+ const [row]=await q('select data from files where workspace_id=$1 and id=$2',[w,id])
+ if(!row)throw Error('Missing file')
+ const {data,error}=await cloud.storage.from('mockoo').createSignedUrl(w+'/'+id,600)
+ if(error)throw error
+ return {url:data.signedUrl}
 }
 
 export async function overview(q,w,{days,search=''}){

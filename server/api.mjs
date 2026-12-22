@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto'
 import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {connect} from './db.mjs'
-import {list,write,file,overview} from './store.mjs'
+import {list,write,file,overview,createUploadUrl,completeUpload,signedDownloadUrl,MAX_ASSET_BYTES} from './store.mjs'
 import {handleGoogleDrive} from './google-drive.mjs'
 import {handleShopify} from './shopify.mjs'
 const local='00000000-0000-4000-8000-000000000001'
@@ -63,11 +63,11 @@ export function api(env,dev=false){
  if(error||!data.user?.email_confirmed_at)throw Error('Sign in required')
  user=data.user.id;email=data.user.email
  }
- const chunks=[];let size=0
- for await(const chunk of req){size+=chunk.length;if(size>(path==='upload'?100:16)*1024*1024)throw Error('Request too large');chunks.push(chunk)}
+ const chunks=[];let size=0,limit=path==='upload'?MAX_ASSET_BYTES:16*1024*1024
+ for await(const chunk of req){size+=chunk.length;if(size>limit)throw Error('Request too large');chunks.push(chunk)}
  const bytes=Buffer.concat(chunks)
  const body=path==='upload'?{}:JSON.parse(bytes.toString())
- if(path==='download'&&!body.id)throw Error('Missing file reference')
+ if((path==='download'||path==='download-url')&&!body.id)throw Error('Missing file reference')
  const response=await db.run(user,req.headers['x-workspace'],async(q,w,role)=>{
  switch(path){
  case 'init':return {id:w,role,user,email,hosted,remote:!!env.DATABASE_URL,workspaces:await q('select id,name from workspaces')}
@@ -75,6 +75,9 @@ export function api(env,dev=false){
  case 'list':return list(q,w,body)
  case 'write':await write(q,w,role,body.changes);return {ok:true}
  case 'upload':case 'download':return file(q,w,role,path==='download'?body.id:null,bytes,req.headers['content-type']||'application/octet-stream',dir,cloud)
+ case 'upload-url':return createUploadUrl(role,body,cloud,w)
+ case 'upload-complete':return completeUpload(q,w,role,body,cloud)
+ case 'download-url':return signedDownloadUrl(q,w,body.id,cloud)
  default:throw Error('Unknown request')
  }
  })
