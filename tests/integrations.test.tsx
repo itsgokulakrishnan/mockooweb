@@ -1,7 +1,7 @@
 import {render,screen,fireEvent,within,waitFor} from '@testing-library/react'
 import {it,expect,vi} from 'vitest'
 import Integrations from '../src/features/integrations/Integrations'
-import {selectedDriveFolder} from '../src/features/integrations/DriveFolderDialog'
+import {selectedDriveArtworks,selectedDriveFolder} from '../src/features/integrations/DriveFolderDialog'
 import type {Account,Service} from '../src/features/integrations/service'
 
 it('explains when Google Picker closes without returning a folder',()=>{
@@ -10,6 +10,18 @@ it('explains when Google Picker closes without returning a folder',()=>{
  expect(()=>selectedDriveFolder({action:'cancel'},actions)).toThrow(/action: cancel/)
  expect(()=>selectedDriveFolder({action:'picked',docs:[{id:'image',name:'art.png',mimeType:'image/png'}]},actions)).toThrow(/selected item types: image\/png/)
  expect(selectedDriveFolder({action:'picked',docs:[{id:'folder',name:'Artworks',mimeType:'application/vnd.google-apps.folder'}]},actions)).toEqual({id:'folder',name:'Artworks'})
+})
+
+it('keeps only supported files selected directly in Google Picker',()=>{
+ const folder={id:'folder',name:'Floral'}
+ expect(selectedDriveArtworks([
+  {id:'jpg',name:'rose.jpg',mimeType:'image/jpeg',sizeBytes:'1024'},
+  {id:'webp',name:'leaf.webp',mimeType:'application/octet-stream'},
+  {id:'pdf',name:'notes.pdf',mimeType:'application/pdf'}
+ ],folder)).toEqual([
+  {id:'jpg',name:'rose.jpg',mimeType:'image/jpeg',size:1024,modifiedTime:'',path:'Floral',format:'JPEG'},
+  {id:'webp',name:'leaf.webp',mimeType:'application/octet-stream',size:0,modifiedTime:'',path:'Floral',format:'WebP'}
+ ])
 })
 
 it('keeps local preferences separate from verified stores and planned integrations',async()=>{
