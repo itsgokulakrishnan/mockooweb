@@ -18,6 +18,11 @@ describe('Template Studio workflow',()=>{
   expect(screen.getByAltText('Original PSD composite')).toBeTruthy()
   view.rerender(<StudioPreview template={template} document={document} config={{...config,artwork:{name:'art.png',dataUrl:'data:image/png;base64,AA==',width:1,height:1}}} resultUrl={null} onSelect={vi.fn()} onError={vi.fn()}/>)
   expect(await screen.findByAltText('Sample artwork placement')).toBeTruthy()
+  const slot=view.container.querySelector('.psd-artwork-slot') as HTMLElement
+  expect(slot.style.borderStyle).toBe('none')
+  expect(slot.style.borderWidth).toBe('0px')
+  expect(slot.style.boxShadow).toBe('none')
+  expect(slot.querySelector('.slot-placeholder')).toBeNull()
  });
  it('applies placement to multiple selected objects and restores a saved draft',async()=>{
   const {user,unmount}=await setup();await user.click(screen.getByLabelText('Replace Your artwork 01'));await user.click(screen.getByLabelText('Replace Your artwork 02'));
