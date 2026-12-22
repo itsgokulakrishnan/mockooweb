@@ -191,7 +191,7 @@ artwork's original filename. ZIP download remains available independently.
 npm run build
 npm test -- --maxWorkers=2
 npm run test:db
-node --test tests/google-drive.test.mjs
+node --test tests/google-drive.test.mjs tests/vercel-api.test.mjs
 ```
 
 The database test uses a temporary PostgreSQL directory and checks role

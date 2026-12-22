@@ -2,9 +2,15 @@
   "buildCommand": "VITE_INTEGRATIONS_API=true npm run build:browser",
   "outputDirectory": "dist",
   "functions": {
-    "api/[...path].mjs": {
+    "api/index.mjs": {
       "includeFiles": "supabase/migrations/**",
       "maxDuration": 60
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index?__mockoo_path=:path*"
+    }
+  ]
 }
