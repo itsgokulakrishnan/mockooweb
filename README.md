@@ -90,8 +90,8 @@ A fresh library starts empty. Samples are optional during onboarding.
 ## Supabase deployment
 
 1. Create a dedicated Supabase project. Create a private Storage bucket named
-   `mockoo` and configure its per-file limit to at least 500 MiB. PSD templates
-   are limited to 500 MiB. Hosted files larger than 4 MiB upload directly to
+   `mockoo` and configure its per-file limit to at least 500 MiB. PSD and PSDT
+   templates are limited to 500 MiB. Hosted files larger than 4 MiB upload directly to
    Supabase Storage and download via short-lived signed URLs, bypassing hosting
    provider request-body limits. The API accepts up to 500 MiB for local binary
    uploads and 16 MiB per metadata request. Your Supabase plan must support the

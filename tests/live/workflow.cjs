@@ -44,7 +44,7 @@ async function verify(path){
  }
  try{
  await page.goto((process.env.MOCKOO_TEST_URL||'http://127.0.0.1:5173')+'/#/templates')
- await page.getByLabel('Upload PSD files').setInputFiles(dir+'/scene.psd')
+ await page.getByLabel('Upload PSD or PSDT files').setInputFiles(dir+'/scene.psd')
  await page.locator('article').filter({has:page.getByText('scene',{exact:true})}).getByText('Configure',{exact:true}).first().click()
  await button('Detect PSD layers').click()
  if(oak){

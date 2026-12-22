@@ -68,9 +68,9 @@ describe('Templates Library',()=>{
  });
  it('rejects invalid uploads and stores valid PSD originals with pending configuration',async()=>{
   const user=await setup();const bytes=new ArrayBuffer(42),dv=new DataView(bytes);dv.setUint32(0,0x38425053);dv.setUint16(4,1);dv.setUint16(12,3);dv.setUint32(14,3000);dv.setUint32(18,4000);dv.setUint16(22,8);dv.setUint16(24,3);
-  await user.upload(screen.getByLabelText('Upload PSD files'),[new File(['not PSD'],'photo.jpg'),new File([bytes],'Campaign.psd')]);
-  await screen.findByText('Only Photoshop (.psd) files are supported.');await screen.findByRole('button',{name:'Preview Campaign'});
-  const saved=(await templateRepository.list()).find(t=>t.name==='Campaign');expect(saved).toMatchObject({width:4000,height:3000,status:'Configuration Required',detection:'pending',smartObjectCount:null,sample:false});
+  await user.upload(screen.getByLabelText('Upload PSD or PSDT files'),[new File(['not PSD'],'photo.jpg'),new File([bytes],'Campaign.psdt')]);
+  await screen.findByText('Only Photoshop (.psd or .psdt) files are supported.');await screen.findByRole('button',{name:'Preview Campaign'});
+  const saved=(await templateRepository.list()).find(t=>t.name==='Campaign');expect(saved).toMatchObject({fileName:'Campaign.psdt',width:4000,height:3000,status:'Configuration Required',detection:'pending',smartObjectCount:null,sample:false});
   const create=vi.fn(()=> 'blob:test');Object.defineProperty(URL,'createObjectURL',{configurable:true,value:create});Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:vi.fn()});const click=vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
   await templateRepository.download(saved!.id);expect(create).toHaveBeenCalled();expect(create.mock.calls[0][0].size).toBe(42);expect(click).toHaveBeenCalled();click.mockRestore();
  });

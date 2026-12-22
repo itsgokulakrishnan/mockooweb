@@ -1,6 +1,6 @@
 export const MAX_PSD_BYTES = 500 * 1024 * 1024;
 export function validatePsdFile(name: string, size: number) {
-  if (!/\.psd$/i.test(name)) throw new Error('Only Photoshop (.psd) files are supported.');
+  if (!/\.(?:psd|psdt)$/i.test(name)) throw new Error('Only Photoshop (.psd or .psdt) files are supported.');
   if (size < 26) throw new Error('This file is empty or incomplete. Choose a valid PSD.');
   if (size > MAX_PSD_BYTES) throw new Error('This file exceeds the 500 MB limit.');
 }
