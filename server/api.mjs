@@ -73,7 +73,7 @@ export function api(env,dev=false){
  case 'init':return {id:w,role,user,email,hosted,remote:!!env.DATABASE_URL,workspaces:await q('select id,name from workspaces')}
  case 'overview':return overview(q,w,body)
  case 'list':return list(q,w,body)
- case 'write':await write(q,w,role,body.changes);return {ok:true}
+ case 'write':await write(q,w,role,body.changes,()=>req.aborted||res.destroyed);return {ok:true}
  case 'upload':case 'download':return file(q,w,role,path==='download'?body.id:null,bytes,req.headers['content-type']||'application/octet-stream',dir,cloud)
  case 'upload-url':return createUploadUrl(role,body,cloud,w)
  case 'upload-complete':return completeUpload(q,w,role,body,cloud)

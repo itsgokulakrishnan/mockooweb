@@ -4,7 +4,7 @@ import type { RenderProgress } from '../studio/renderer';
 // Browser executor. A server worker adapter must supply durable leases and cancellation
 // acknowledgements before jobs can safely run outside this browser session.
 export interface BatchControl {pause:boolean;controller:AbortController}
-export async function runBatch(jobs:BulkJob[],control:BatchControl,render:(job:BulkJob,progress:(p:RenderProgress)=>void,signal:AbortSignal)=>Promise<GeneratedMockup>,commit:(job:BulkJob,output:GeneratedMockup)=>Promise<void>,update:(jobs:BulkJob[])=>void,limit=1){
+export async function runBatch(jobs:BulkJob[],control:BatchControl,render:(job:BulkJob,progress:(p:RenderProgress)=>void,signal:AbortSignal)=>Promise<GeneratedMockup>,commit:(job:BulkJob,output:GeneratedMockup,signal:AbortSignal)=>Promise<void>,update:(jobs:BulkJob[])=>void,limit=1){
  const current=jobs.map(j=>({...j}));
  const emit=()=>update(current.map(j=>({...j})));
  const queue=current.values()
@@ -20,9 +20,7 @@ export async function runBatch(jobs:BulkJob[],control:BatchControl,render:(job:B
    const interrupted=new Promise<never>((_,reject)=>{rejectOnAbort=()=>reject(local.signal.reason||new Error('Generation cancelled.'));local.signal.addEventListener('abort',rejectOnAbort,{once:true});if(local.signal.aborted)rejectOnAbort()});
    const output=await Promise.race([render(job,p=>{if(!local.signal.aborted&&job.status==='processing'){job.stage=p.stage;job.percent=p.percent;emit()}},local.signal),interrupted]);
    local.signal.throwIfAborted();
-   // Commit verified bytes before acknowledging completion. A cancellation during the
-   // commit preserves the completed output; no successful work is silently discarded.
-   await commit(job,output);job.status='complete';job.stage='Saved';job.percent=100;job.outputId=output.id;
+   await Promise.race([commit(job,output,local.signal),interrupted]);local.signal.throwIfAborted();job.status='complete';job.stage='Saved';job.percent=100;job.outputId=output.id;
   }catch(error){job.status=control.controller.signal.aborted?'cancelled':'failed';job.stage=job.status==='failed'?'Failed':'Cancelled';job.percent=null;job.error=error instanceof Error?error.message:'Generation failed. No output was accepted.'}
   finally{clearTimeout(timer);local.signal.removeEventListener('abort',rejectOnAbort);control.controller.signal.removeEventListener('abort',abort)}
   emit();

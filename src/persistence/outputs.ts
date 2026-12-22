@@ -30,7 +30,8 @@ export const generated={
  await write(changes)
  },
  saveDraft:(d:GeneratorDraft)=>write([change('drafts',d)]),
- async saveOutputs(outputs:GeneratedMockup[],destination:string|null,newProjectName?:string){
+ async saveOutputs(outputs:GeneratedMockup[],destination:string|null,newProjectName?:string,signal?:AbortSignal){
+ signal?.throwIfAborted()
  let project:Project|undefined
  const changes:Change[]=[]
  if(newProjectName!==undefined){
@@ -40,11 +41,14 @@ export const generated={
  changes.push(change('projects',project,true));destination=project.id
  }
  for(const {blob,...o} of outputs){
+ signal?.throwIfAborted()
  const file=(o as Output).file||await upload(await bytesOf(blob))
+ signal?.throwIfAborted()
  const result={...o,file,fileSize:blob.size,projectId:destination}
  changes.push(change('outputs',result))
  }
- await write(changes)
+ signal?.throwIfAborted()
+ await write(changes,signal)
  return {outputs:outputs.map(o=>({...o,projectId:destination})),project}
  }
 }

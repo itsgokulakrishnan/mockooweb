@@ -226,7 +226,7 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
   o=await renderMockup({...request,preloadedArtwork,preloadedSource},renderer,progress,signal)
  }
  return {...o,filename:bulkFilename(s,artwork,template,index),bulkKey:j.key,collectionIds:d.collectionId?[d.collectionId]:[]}
- },async(_,o)=>{const saved=await repo.saveOutputs([o],d.destination||null);setOutputs(old=>[...old,...saved.outputs])},jobs=>set(old=>({...old,jobs})),Math.min(preferences().limit,renderer.capacity||1))
+ },async(_,o,signal)=>{const saved=await repo.saveOutputs([o],d.destination||null,undefined,signal);setOutputs(old=>[...old,...saved.outputs])},jobs=>set(old=>({...old,jobs})),Math.min(preferences().limit,renderer.capacity||1))
  control.current=null
  set(old=>({...old,...result}))
  if(result.status==='finished'&&preferences().notify)window.dispatchEvent(new CustomEvent('mockoo-batch',{detail:result.jobs.filter(j=>j.status==='complete').length+' completed · '+result.jobs.filter(j=>j.status==='failed').length+' failed'}))

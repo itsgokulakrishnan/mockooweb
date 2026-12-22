@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from 'vitest'
-import {completeUpload,createUploadUrl,signedDownloadUrl} from '../server/store.mjs'
+import {completeUpload,createUploadUrl,signedDownloadUrl,write} from '../server/store.mjs'
 
 function storageMock(){
  const bucket={
@@ -16,6 +16,12 @@ describe('hosted large-file storage',()=>{
   expect(result).toMatchObject({path:'workspace/'+result.id,token:'upload-token'})
   expect(result.id).toMatch(/^[a-f0-9]{64}$/)
   expect(bucket.createSignedUploadUrl).toHaveBeenCalledWith(result.path,{upsert:false})
+ })
+
+ it('aborts the workspace write transaction when the client disconnects',async()=>{
+  const statements:string[]=[],query=async(sql:string)=>{statements.push(sql);return []}
+  await expect(write(query,'workspace','editor',[{table:'outputs',id:'output',data:{id:'output',filename:'mockup.png'}}],()=>statements.length>=2)).rejects.toThrow('Request cancelled')
+  expect(statements).toHaveLength(3)
  })
  it('rejects viewers, invalid MIME types, and files over 500 MiB',async()=>{
   const {cloud,bucket}=storageMock()

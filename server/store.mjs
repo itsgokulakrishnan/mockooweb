@@ -26,9 +26,11 @@ async function put(q,w,t,id,data){
  if(typeof id!=='string'||!id.length||id.length>2048)throw Error('Invalid record id')
  await q('insert into '+t+'(workspace_id,id,data) values($1,$2,$3::text::jsonb) on conflict(workspace_id,id) do update set data=excluded.data,modified=clock_timestamp(),deleted=false',[w,id,JSON.stringify(data)])
 }
-export async function write(q,w,role,changes){
+export async function write(q,w,role,changes,cancelled=()=>false){
  if(role==='viewer')throw Error('Read-only workspace')
+ const ensureActive=()=>{if(cancelled())throw Error('Request cancelled')}
  for(const {table:t,id,data,insert} of changes){
+ ensureActive()
  check(t)
  if(t==='preferences'&&id==='mockoo.settings.v1'&&role!=='owner')throw Error('Workspace owner required')
  if(t==='versions')throw Error('Immutable history')
@@ -77,6 +79,7 @@ export async function write(q,w,role,changes){
  for(const ref of new Set([...(data.collectionIds||[]),data.folderId].filter(Boolean)))await q('insert into asset_links(workspace_id,collection_id,'+col+') values($1,$2,$3)',[w,ref,id])
  }
  }
+ ensureActive()
 }
 export async function file(q,w,role,id,bytes,type,dir,cloud){
  if(id){

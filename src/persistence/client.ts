@@ -4,13 +4,15 @@ export type Workspace={id:string;role:string;user:string;email?:string;hosted:bo
 export let workspace:Workspace|undefined
 export const active=()=>!!workspace
 let getToken:()=>Promise<string>=async()=>''
-export async function request(path:string,body:unknown={}){
+export async function request(path:string,body:unknown={},signal?:AbortSignal){
+ signal?.throwIfAborted()
  const token=await getToken()
+ signal?.throwIfAborted()
  const binary=body instanceof Blob
  const response=await fetch('/api/data/'+path,{method:'POST',headers:{
  'X-Mockoo-Request':'database','Content-Type':binary?body.type||'application/octet-stream':'application/json',
  ...(workspace?{'X-Workspace':workspace.id}:{}),...(token?{Authorization:'Bearer '+token}:{})
- },body:binary?body:JSON.stringify(body)})
+ },body:binary?body:JSON.stringify(body),signal})
  if(path==='download'&&response.ok)return response.blob()
  if(!response.headers.get('content-type')?.includes('application/json'))throw Error('The workspace API returned HTTP '+response.status+' at /api/data/'+path+'. Start the app server or check the /api/data/ proxy.')
  const result=await response.json()
@@ -68,9 +70,10 @@ async function unpack(obj:any):Promise<any>{
  return obj
 }
 export function change<T extends {id:string}>(table:string,data:T,insert=false):Change{return {table,id:data.id,data,insert}}
-export async function write(changes:Change[]){
+export async function write(changes:Change[],signal?:AbortSignal){
  if(!changes.length)return
- await request('write',{changes:await pack(changes)})
+ signal?.throwIfAborted()
+ await request('write',{changes:await pack(changes)},signal)
 }
 export async function rows<T>(table:string,options:{id?:string;filters?:object;search?:string;idsOnly?:boolean;offset?:number;limit?:number;archived?:boolean}={}):Promise<T[]>{
  const result:T[]=[]

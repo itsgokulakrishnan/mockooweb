@@ -31,9 +31,13 @@ export const legacy={
   await completion
  },
  async saveDraft(draft:GeneratorDraft){const tx=(await db()).transaction('drafts','readwrite'),completion=done(tx);tx.objectStore('drafts').put(draft);await completion},
- async saveOutputs(outputs:GeneratedMockup[],destination:string|null,newProjectName?:string){const stores=['outputs','projects'];const tx=(await db()).transaction(stores,'readwrite'),completion=done(tx);let project:Project|undefined;
-  if(newProjectName){const name=newProjectName.trim();if(!name||name.length>80)throw new Error('Use a project name from 1 to 80 characters.');const existing=await result<Project[]>(tx.objectStore('projects').getAll());if(existing.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw new Error('A project with that name already exists. Choose it from the list.');project={id:crypto.randomUUID(),name,createdAt:new Date().toISOString()};tx.objectStore('projects').put(project);destination=project.id}else if(destination){const p=await result<Project|undefined>(tx.objectStore('projects').get(destination));if(!p||p.archived)throw Error('Choose an active project.')}
-  const saved=outputs.map(output=>({...output,projectId:destination}));saved.forEach(output=>tx.objectStore('outputs').put(output));await completion;return {outputs:saved,project};
+ async saveOutputs(outputs:GeneratedMockup[],destination:string|null,newProjectName?:string,signal?:AbortSignal){signal?.throwIfAborted();const stores=['outputs','projects'];const tx=(await db()).transaction(stores,'readwrite'),completion=done(tx);let project:Project|undefined;const abort=()=>{try{tx.abort()}catch{}};
+  signal?.addEventListener('abort',abort,{once:true})
+  try{
+   if(newProjectName){const name=newProjectName.trim();if(!name||name.length>80)throw new Error('Use a project name from 1 to 80 characters.');const existing=await result<Project[]>(tx.objectStore('projects').getAll());if(existing.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw new Error('A project with that name already exists. Choose it from the list.');project={id:crypto.randomUUID(),name,createdAt:new Date().toISOString()};tx.objectStore('projects').put(project);destination=project.id}else if(destination){const p=await result<Project|undefined>(tx.objectStore('projects').get(destination));if(!p||p.archived)throw Error('Choose an active project.')}
+   signal?.throwIfAborted();const saved=outputs.map(output=>({...output,projectId:destination}));saved.forEach(output=>tx.objectStore('outputs').put(output));await completion;signal?.throwIfAborted();return {outputs:saved,project}
+  }catch(error){abort();throw error}
+  finally{signal?.removeEventListener('abort',abort)}
  },
 };
 

@@ -12,6 +12,8 @@ import type {Scene} from '../src/features/scenes/model'
 import {configFingerprint,offlineRenderer,type PsdRenderer} from '../src/features/studio/renderer'
 import {sampleTemplates} from '../src/features/templates/sampleData'
 import {defaultExport,generatorConfig} from '../src/features/generator/model'
+import type {GeneratedMockup} from '../src/features/generator/model'
+import type {BulkJob} from '../src/features/bulk/model'
 import type {Artwork} from '../src/features/artworks/types'
 import type {LibraryTemplate} from '../src/features/templates/types'
 const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG1kAAAAASUVORK5CYII='),c=>c.charCodeAt(0))
@@ -25,6 +27,18 @@ it('excludes incompatible and duplicated pairs and discards cancelled work',asyn
  expect((await run).jobs[0].status).toBe('cancelled')
  expect(save).not.toHaveBeenCalled()
 })
+it('aborts a save in progress and marks active and queued jobs cancelled',async()=>{
+ const jobs=Array.from({length:2},(_,index)=>({id:`job-${index}`,key:`key-${index}`,artworkId:'art',templateId:`template-${index}`,status:'pending' as const,stage:'Waiting',percent:null}))
+ const controller=new AbortController(),renderJob=vi.fn(async (job:BulkJob):Promise<GeneratedMockup>=>({id:'output-'+job.id} as GeneratedMockup))
+ const commit=vi.fn((_job:BulkJob,_output:GeneratedMockup,signal:AbortSignal)=>new Promise<void>((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason||Error('Cancelled')),{once:true})))
+ const running=runBatch(jobs,{controller,pause:false},renderJob,commit,()=>{},1)
+ await new Promise(resolve=>setTimeout(resolve,0))
+ expect(commit).toHaveBeenCalledTimes(1)
+ controller.abort()
+ const result=await running
+ expect(result.jobs.map(job=>job.status)).toEqual(['cancelled','cancelled'])
+ expect(renderJob).toHaveBeenCalledTimes(1)
+});
 it('allows manual assignments and blocks offline renders',async()=>{
  URL.createObjectURL=()=> 'blob:sample';URL.revokeObjectURL=vi.fn()
  render(<Bulk renderer={offlineRenderer}/>)
