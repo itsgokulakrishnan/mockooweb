@@ -1,4 +1,10 @@
 {
-  "buildCommand": "npm run build:browser",
-  "outputDirectory": "dist"
+  "buildCommand": "VITE_INTEGRATIONS_API=true npm run build:browser",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/[...path].mjs": {
+      "includeFiles": "supabase/migrations/**",
+      "maxDuration": 60
+    }
+  }
 }

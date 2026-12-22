@@ -7,6 +7,7 @@ import './integrations.css'
 
 export default function Integrations({shopOnly=false,api=service,search=''}:{shopOnly?:boolean;api?:Service;search?:string}){
  const [states,set]=useState<Record<string,State|null>>({}),[revision,reload]=useState(0)
+ const [statusErrors,setStatusErrors]=useState<Record<string,string>>({})
  const [query,find]=useState(''),[filter,show]=useState('All')
  const [provider,select]=useState<Provider>(),[account,manage]=useState<Account>()
  const [savedDomains,listDomains]=useState<string[]>([])
@@ -15,10 +16,10 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
  const dialog=useRef<HTMLDialogElement>(null),operation=useRef<AbortController|null>(null)
  useEffect(()=>{
   const controller=new AbortController()
-  set({})
+  set({});setStatusErrors({})
   for(const p of providers)api.inspect(p,controller.signal).then(value=>{
-   if(!controller.signal.aborted)set(old=>({...old,[p.id]:value}))
-  }).catch(()=>{if(!controller.signal.aborted)set(old=>({...old,[p.id]:null}))})
+   if(!controller.signal.aborted){set(old=>({...old,[p.id]:value}));setStatusErrors(old=>{const next={...old};delete next[p.id];return next})}
+  }).catch(e=>{if(!controller.signal.aborted){set(old=>({...old,[p.id]:null}));setStatusErrors(old=>({...old,[p.id]:e instanceof Error?e.message:'Connection service unavailable.'}))}})
   return ()=>controller.abort()
  },[api,revision])
  useEffect(()=>()=>operation.current?.abort(),[])
@@ -80,7 +81,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
    fail(e instanceof Error?e.message:'Unable to complete the request.')
   }finally{wait(false);ask(false)}
  }
- const planned=(p:Provider)=>!['shopify','photopea'].includes(p.id)&&states[p.id]?.enabled===false&&!states[p.id]?.accounts.length
+ const planned=(p:Provider)=>p.id!=='drive'&&!['shopify','photopea'].includes(p.id)&&states[p.id]?.enabled===false&&!states[p.id]?.accounts.length
  const count=providers.filter(p=>states[p.id]?.accounts.some(a=>a.status==='connected')).length
  return <main className="integrations">
  <div className="in-row"><div><h1>Integrations</h1><p>Manage your stores, rendering engines and file sources.</p></div>
@@ -95,6 +96,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
  const status=p.id==='photopea'&&!s?.enabled?'On demand':s===undefined?'Checking…':s===null?'Status unavailable':connected.length?'Connected'+(connected.length>1?' · '+connected.length:''):accounts.length?'Reconnect required':planned(p)?'Planned':s.enabled?'Not connected':'Setup required'
  return <article key={p.id}><div className="in-row"><Logo id={p.id}/><span className={'in-status '+(connected.length?'online':!planned(p)&&s&&!s.enabled?'setup':'')}>{status}</span></div>
  <h3>{p.name}</h3><p>{p.description}</p>
+ {p.id==='drive'&&s===null&&statusErrors[p.id]&&<p className="in-note" role="status">{statusErrors[p.id]}</p>}
  {accounts.map(a=><button key={a.id} className="in-account" onClick={()=>setup(p,a)}>{a.label}<span>{a.status==='expired'?'Reconnect':'Manage'}</span></button>)}
  <footer>{s===null?<button className="button secondary" onClick={()=>reload(n=>n+1)}>Retry</button>:<>
  {(p.id!=='photopea'||s?.enabled)&&(!accounts.length||p.id==='shopify')&&<button className="button secondary" disabled={!s||planned(p)} onClick={()=>setup(p)}><Plus size={14}/>{accounts.length?'Add store':'Connect'}</button>}
@@ -105,7 +107,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
  <dialog ref={dialog} aria-labelledby="integration-title" onCancel={e=>busy?e.preventDefault():close()}>
  {provider&&<><div className="in-row"><Logo id={provider.id}/><h2 id="integration-title">{provider.name}</h2><button aria-label="Close" disabled={busy} onClick={close}><X size={18}/></button></div>
  <p>{account?.label||provider.description}</p>
- {!state?.enabled&&<p className="in-note">{planned(provider)?'Planned integration. You can prepare preferences now.':shop?'Shopify authorization requires a configured connection service. Save preferences for each store below.':'Template Studio and Mockup Generator open Photopea on demand. No account connection is required.'}</p>}
+ {!state?.enabled&&<p className="in-note">{provider.id==='drive'?'Google Drive is implemented, but this deployment needs its API database and Google OAuth settings before you can connect.':planned(provider)?'Planned integration. You can prepare preferences now.':shop?'Shopify authorization requires a configured connection service. Save preferences for each store below.':'Template Studio and Mockup Generator open Photopea on demand. No account connection is required.'}</p>}
  <fieldset disabled={busy}>
  {shop&&!account&&<label className="in-domain">Store domain<input list="saved-stores" placeholder="studio.myshopify.com" value={domain} onChange={e=>{const value=e.target.value.trim().toLowerCase();store(value);note('');fail('');try{configure(preferences(provider,value))}catch{configure({})}}}/><datalist id="saved-stores">{savedDomains.map(d=><option value={d} key={d}/>)}</datalist></label>}
  {provider.options.map(option=><label key={option}><input type="checkbox" checked={!!settings[option]} onChange={e=>{configure({...settings,[option]:e.target.checked});note('')}}/>{option}</label>)}

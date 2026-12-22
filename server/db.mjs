@@ -21,7 +21,7 @@ async function migrate(q,remote){
  }
 }
 
-export async function connect({url,directUrl,dir}){
+export async function connect({url,directUrl,dir,max=5}){
  let transaction,close
  if(url){
   const {default:postgres}=await import('postgres')
@@ -30,7 +30,7 @@ export async function connect({url,directUrl,dir}){
   try{
    await direct.begin(tx=>migrate((sql,args)=>args?tx.unsafe(sql,args):tx.unsafe(sql).simple(),true))
   }finally{await direct.end()}
-  const db=postgres(url,{...options,max:5,idle_timeout:30})
+  const db=postgres(url,{...options,max,idle_timeout:30})
   transaction=fn=>db.begin(tx=>fn((sql,args=[])=>tx.unsafe(sql,args)))
   close=()=>db.end()
  }else{

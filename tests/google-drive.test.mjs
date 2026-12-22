@@ -39,3 +39,24 @@ test('rejects invalid Drive folder identifiers',()=>{
  assert.equal(driveInternals.safeFolderId('folder_1-2'),'folder_1-2')
  assert.throws(()=>driveInternals.safeFolderId("' in parents or true --"))
 })
+
+test('isolates Vercel browser sessions behind an HttpOnly secure cookie',()=>{
+ const firstHeaders={}
+ const firstResponse={setHeader:(key,value)=>{firstHeaders[key]=value},getHeader:key=>firstHeaders[key]}
+ const first=driveInternals.sessionActor({headers:{}},firstResponse,'mockoo.vercel.app')
+ const cookie=String(firstHeaders['Set-Cookie'])
+ const session=cookie.match(/mockoo_drive_session=([^;]+)/)?.[1]
+ assert.match(first,/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+ assert.match(cookie,/HttpOnly/)
+ assert.match(cookie,/SameSite=Lax/)
+ assert.match(cookie,/Secure/)
+ assert.ok(session)
+
+ const secondHeaders={}
+ const secondResponse={setHeader:(key,value)=>{secondHeaders[key]=value},getHeader:key=>secondHeaders[key]}
+ assert.equal(driveInternals.sessionActor({headers:{cookie:`mockoo_drive_session=${session}`}},secondResponse,'mockoo.vercel.app'),first)
+ assert.equal(secondHeaders['Set-Cookie'],undefined)
+
+ const otherResponse={setHeader:()=>{},getHeader:()=>undefined}
+ assert.notEqual(driveInternals.sessionActor({headers:{}},otherResponse,'mockoo.vercel.app'),first)
+})

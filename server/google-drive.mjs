@@ -38,11 +38,28 @@ function cookie(req,name){
  }
  return ''
 }
+function appendCookie(res,value){
+ const current=res.getHeader?.('Set-Cookie')
+ res.setHeader('Set-Cookie',current?[...(Array.isArray(current)?current:[current]),value]:value)
+}
 function setCookie(res,value,host){
  const local=/^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host)
- res.setHeader('Set-Cookie',`mockoo_drive_oauth=${encodeURIComponent(value)}; Path=/api/integrations/drive/; HttpOnly; SameSite=Lax; Max-Age=600${local?'':'; Secure'}`)
+ appendCookie(res,`mockoo_drive_oauth=${encodeURIComponent(value)}; Path=/api/integrations/drive/; HttpOnly; SameSite=Lax; Max-Age=600${local?'':'; Secure'}`)
 }
-function clearCookie(res,host){setCookie(res,'',host);res.setHeader('Set-Cookie','mockoo_drive_oauth=; Path=/api/integrations/drive/; HttpOnly; SameSite=Lax; Max-Age=0'+(/^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host)?'':'; Secure'))}
+function setSessionCookie(res,value,host){
+ const local=/^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host)
+ appendCookie(res,`mockoo_drive_session=${encodeURIComponent(value)}; Path=/api/integrations/drive; HttpOnly; SameSite=Lax; Max-Age=2592000${local?'':'; Secure'}`)
+}
+function clearCookie(res,host){appendCookie(res,'mockoo_drive_oauth=; Path=/api/integrations/drive/; HttpOnly; SameSite=Lax; Max-Age=0'+(/^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host)?'':'; Secure'))}
+function sessionActor(req,res,host){
+ let value=cookie(req,'mockoo_drive_session')
+ if(!/^[A-Za-z0-9_-]{43}$/.test(value)){
+  value=randomBytes(32).toString('base64url')
+  setSessionCookie(res,value,host)
+ }
+ const hex=sha256(value).slice(0,32)
+ return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`
+}
 function equal(left,right){
  const a=Buffer.from(left),b=Buffer.from(right)
  return a.length===b.length&&timingSafeEqual(a,b)
@@ -159,10 +176,13 @@ async function createFolder(token,parent,name){
  const response=await driveRequest(token,'/files?fields=id,name,mimeType',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:safeName,mimeType:FOLDER_MIME,parents:[parent],appProperties:{mockoo:'generated'}})})
  return (await response.json()).id
 }
-async function uploadOutput(token,folder,name,outputId,bytes,mimeType){
+async function findOutput(token,folder,outputId){
  const query=`'${folder}' in parents and appProperties has { key='mockooOutputId' and value='${quote(outputId)}' } and trashed=false`
- const existing=await listFiles(token,query)
- if(existing.length)return {id:existing[0].id,duplicate:true}
+ return (await listFiles(token,query))[0]
+}
+async function uploadOutput(token,folder,name,outputId,bytes,mimeType){
+ const existing=await findOutput(token,folder,outputId)
+ if(existing)return {id:existing.id,duplicate:true}
  const boundary='mockoo_'+randomBytes(18).toString('hex')
  const metadata=JSON.stringify({name:name.slice(0,240),mimeType,parents:[folder],appProperties:{mockooOutputId:outputId}})
  const head=Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`)
@@ -179,7 +199,7 @@ function html(message){
  return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mockoo Google Drive</title><p>'+escaped+'</p><p><a href="/#/integrations">Return to Mockoo Integrations</a></p>'
 }
 
-export async function handleGoogleDrive(req,res,{env,db,cloud,actor,hosted}){
+export async function handleGoogleDrive(req,res,{env,db,cloud,actor,hosted,browserSessions=false}){
  const cfg=config(env)
  const url=new URL(req.url,'http://mockoo.local')
  const route=url.pathname.slice('/api/integrations/drive'.length)||'/'
@@ -187,7 +207,7 @@ export async function handleGoogleDrive(req,res,{env,db,cloud,actor,hosted}){
  const authorized=route==='/authorize'&&req.method==='GET'
  const isCallback=callback||authorized
  const host=req.headers.host||''
- if(!hosted&&(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||!/^((127\.0\.0\.1|localhost)(:\d+)?)$/.test(host)))throw Error('Local access only')
+ if(!hosted&&!browserSessions&&(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||!/^((127\.0\.0\.1|localhost)(:\d+)?)$/.test(host)))throw Error('Local access only')
  if(!isCallback){
   if(!['POST','GET'].includes(req.method)||req.headers['x-mockoo-request']!=='drive'||(req.method==='POST'&&!req.headers.origin)||(req.headers.origin&&new URL(req.headers.origin).host!==host))throw Error('Invalid request origin')
  }else if(authorized&&req.headers.referer&&new URL(req.headers.referer).host!==host)throw Error('Invalid authorization request')
@@ -195,7 +215,7 @@ export async function handleGoogleDrive(req,res,{env,db,cloud,actor,hosted}){
   if(route==='/')return res.end(JSON.stringify({enabled:false,accounts:[]}))
   throw Error('Google Drive integration is not configured on this server.')
  }
- let user=actor
+ let user=browserSessions&&!hosted?sessionActor(req,res,host):actor
  if(hosted&&!isCallback&&!authorized){
   const bearer=req.headers.authorization?.replace(/^Bearer /,'')
   if(!bearer)throw Error('Sign in required')
@@ -294,6 +314,18 @@ export async function handleGoogleDrive(req,res,{env,db,cloud,actor,hosted}){
   if(typeof body.folderId!=='string'||typeof body.recursive!=='boolean')throw Error('Choose a Drive folder and subfolder setting.')
   res.end(JSON.stringify({files:await artworks(token,body.folderId,body.recursive)}));return
  }
+ if(route==='/prepare-upload'){
+  const {folderId='',folderName='',outputId='',name='',mimeType=''}=body
+  if(!/^[\w-]{1,128}$/.test(outputId))throw Error('Invalid mockup identifier.')
+  safeFolderId(folderId)
+  if(!folderName||folderName.length>120||/[\\/\x00-\x1f]/.test(folderName))throw Error('Invalid artwork folder name.')
+  if(!name||name.length>240||/[\\/\x00-\x1f]/.test(name))throw Error('Invalid mockup filename.')
+  if(!['image/jpeg','image/png','image/webp'].includes(mimeType))throw Error('Only JPEG, PNG and WebP mockups can be exported.')
+  const parent=await createFolder(token,folderId,folderName)
+  const existing=await findOutput(token,parent,outputId)
+  res.end(JSON.stringify({ok:true,folderId:parent,duplicate:!!existing,id:existing?.id||'',accessToken:existing?'':token}))
+  return
+ }
  if(route==='/download'){
   if(typeof body.fileId!=='string'||!idPattern.test(body.fileId))throw Error('Invalid Google Drive file.')
   const metadata=await (await driveRequest(token,'/files/'+encodeURIComponent(body.fileId)+'?fields=name,mimeType,size&supportsAllDrives=true')).json()
@@ -334,4 +366,4 @@ async function readJson(req){
  try{return JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{throw Error('Invalid request body.')}
 }
 
-export const driveInternals={config,seal,unseal,artworks,folders,safeFolderId}
+export const driveInternals={config,seal,unseal,artworks,folders,safeFolderId,sessionActor}

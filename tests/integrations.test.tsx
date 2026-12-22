@@ -48,3 +48,13 @@ it('does not retain a connected badge after a failed verification',async()=>{
  await screen.findByText('Status unavailable')
  expect(screen.queryByText('Connected')).toBeNull()
 })
+
+it('shows Drive as setup-required rather than planned when its backend is disabled',async()=>{
+ const api:Service={inspect:async()=>({enabled:false,accounts:[]}),execute:async()=>({})}
+ render(<Integrations api={api}/>)
+ const card=await screen.findByText('Google Drive').then(node=>node.closest('article')!)
+ expect(within(card).getByText('Setup required')).toBeTruthy()
+ fireEvent.click(within(card).getByText('Connect'))
+ expect(within(screen.getByRole('dialog')).getByText(/Google Drive is implemented, but this deployment needs its API database/)).toBeTruthy()
+ expect(within(screen.getByRole('dialog')).getByRole('button',{name:'Connect'}).hasAttribute('disabled')).toBe(true)
+})

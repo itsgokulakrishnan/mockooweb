@@ -156,11 +156,25 @@ URI in the OAuth client. For a production deployment, use an HTTPS redirect
 URI. For Vite development, the redirect URI must use the Vite origin (usually
 port 5173); the sample `:3100` value is for `npm start`.
 
+The Vercel deployment builds a serverless API route for Drive while keeping
+artwork and mockup storage in the user's browser. Add `DATABASE_URL` (and
+`DATABASE_URL_UNPOOLED` when available), the Google OAuth, encryption, Picker,
+and project-number variables above to the Vercel project's server environment.
+Set the Drive redirect URI to
+`https://<your-vercel-domain>/api/integrations/drive/callback` and add that
+exact URI and the Vercel domain as an authorized JavaScript origin in Google
+Cloud. The Vercel build command enables the Drive API client automatically.
+Deploy again after adding the variables. Each browser gets an isolated,
+HttpOnly Drive session cookie; no application sign-in is required for the
+browser-local Vercel workspace.
+
 OAuth requests only the `drive.file` scope plus account identity. Google Picker grants access to
 folders explicitly selected by the user. Picker access tokens are returned
 only for in-memory Picker use; refresh tokens stay on the server. Mockoo's
 Drive API only reads selected source files and creates generated output
-folders/files. It has no endpoint to edit or delete Drive originals.
+folders/files. Artwork downloads and mockup uploads transfer directly between
+the browser and Google Drive, so the Vercel function handles only metadata and
+OAuth requests. It has no endpoint to edit or delete Drive originals.
 
 In Bulk Generator, choose a source folder in Google Picker, optionally include
 its subfolders, and import JPG, PNG, or WebP originals. Bulk generation first

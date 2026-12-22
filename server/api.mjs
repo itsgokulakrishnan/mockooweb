@@ -22,8 +22,8 @@ export function api(env,dev=false){
  if(env.NEON_BRANCH_ID&&(!env.DATABASE_URL||!env.DATABASE_URL_UNPOOLED))throw Error('Incomplete Neon connection settings. Run neon env pull.')
  if(hosted&&(!env.DATABASE_URL||!env.SUPABASE_SERVICE_ROLE_KEY))throw Error('Incomplete Supabase configuration')
  const cloud=hosted?(await import('@supabase/supabase-js')).createClient(env.SUPABASE_URL,env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}}):null
- const actor=!hosted&&env.DATABASE_URL?await installation(dir):local
- const db=await connect({url:env.DATABASE_URL,directUrl:env.DATABASE_URL_UNPOOLED,dir})
+ const actor=!hosted&&env.DATABASE_URL&&!env.VERCEL?await installation(dir):local
+ const db=await connect({url:env.DATABASE_URL,directUrl:env.DATABASE_URL_UNPOOLED,dir,max:env.VERCEL==='1'?1:5})
  return {cloud,db,actor}
  }
  async function middleware(req,res,next){
@@ -39,7 +39,8 @@ export function api(env,dev=false){
    console.error('Workspace initialization failed',error.code||'configuration',error.message.replace(/postgres(?:ql)?:\/\/\S+/g,'[redacted]'))
    throw Error('Could not initialize workspace storage. Check database configuration and server logs.')
   }))
-  await handleGoogleDrive(req,res,{env,db,cloud,actor,hosted})
+  const browserSessions=env.VERCEL==='1'
+  await handleGoogleDrive(req,res,{env,db,cloud,actor,hosted:hosted&&!browserSessions,browserSessions})
   return
  }
  const path=req.url.slice(10)
