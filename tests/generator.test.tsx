@@ -63,7 +63,7 @@ describe('Mockup Generator workflow',()=>{
 });
 describe('Rendering and export boundaries',()=>{
  it('exports one Shopify product with ordered mockup rows and a matching image bundle',()=>{
-  const first={id:'one',filename:'room-one.png',templateName:'Bright room',product:{...product,name:'Botanical, "prints"'},artworkId:'real-art',artworkName:'Product Artwork',blob:new Blob(['one'])} as GeneratedMockup;
+  const first={id:'one',filename:'room-one.png',templateName:'Bright room',product:{...product,name:'Existing listing title',sku:'EXISTING-SKU'},artworkId:'real-art',artworkName:'Botanical, "prints"',blob:new Blob(['one'])} as GeneratedMockup;
   const second={...first,id:'two',filename:'room-two.png',templateName:'Warm room',blob:new Blob(['two'])};
   const other={...first,id:'other',product:{...product,productId:'another-product',name:'Other print'},filename:'other.png',blob:new Blob(['other'])};
   const {csv,manifest,files}=createShopifyExport([first,second,other]);
@@ -85,7 +85,10 @@ describe('Rendering and export boundaries',()=>{
   expect(headers).not.toContain('Mockup Filename');
   expect(products).toHaveLength(3);
   expect(products[0][column('Title')]).toBe('Botanical, "prints"');
-  expect(products[0][column('Variant SKU')]).toBe('BOT-001');
+  expect(products[0][column('Variant SKU')]).toBe('');
+  expect(products[0][column('SEO Title')]).toBe('Botanical, "prints"');
+  expect(products[0][column('Body (HTML)')]).toBe('');
+  expect(products[0][column('SEO Description')]).toBe('');
   expect(products[0][column('Status')]).toBe('draft');
   expect(products[0][column('Image Src')]).toBe('');
   expect(products[1][column('Title')]).toBe('');

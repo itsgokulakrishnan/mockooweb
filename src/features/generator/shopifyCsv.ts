@@ -53,7 +53,7 @@ export function createShopifyExport(outputs: GeneratedMockup[]) {
  const files: { name: string; blob: GeneratedMockup['blob'] }[] = []
  for (const product of products.values()) {
   const first = product.outputs[0]
-  const title = first.product?.name || first.artworkName
+  const title = first.artworkName
   for (const [index, output] of product.outputs.entries()) {
    const base = safePart(output.filename)
    let name = `mockups/${product.handle}/${base}`
@@ -75,7 +75,7 @@ export function createShopifyExport(outputs: GeneratedMockup[]) {
     set('Published', 'FALSE')
     set('Option1 Name', 'Title')
     set('Option1 Value', 'Default Title')
-    set('Variant SKU', first.product?.sku || '')
+    set('Variant SKU', '')
     set('Variant Inventory Policy', 'deny')
     set('Variant Fulfillment Service', 'manual')
     set('Variant Price', '')
