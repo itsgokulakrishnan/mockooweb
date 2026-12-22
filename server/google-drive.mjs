@@ -74,6 +74,14 @@ async function json(response,message='Google Drive request failed.'){
  if(!response.ok)throw Error(message)
  return response.json()
 }
+async function oauthTokenResponse(response){
+ const payload=await response.json()
+ if(!response.ok){
+  const code=typeof payload?.error==='string'&&/^[a-z\d_-]+$/i.test(payload.error)?payload.error:`HTTP_${response.status}`
+  throw Error(`Google Drive authorization could not be completed (${code}).`)
+ }
+ return payload
+}
 async function dbRun(db,user,workspace,fn){return db.run(user,workspace,fn)}
 async function connection(db,user,workspace,cfg){
  return dbRun(db,user,workspace,async(q,w)=>{
@@ -242,7 +250,7 @@ export async function handleGoogleDrive(req,res,{env,db,cloud,actor,hosted,brows
    const tokenResponse=await fetch(TOKEN_API,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({
     code,client_id:cfg.id,client_secret:cfg.secret,redirect_uri:cfg.redirect,grant_type:'authorization_code'
    })})
-   const tokens=await json(tokenResponse,'Google Drive authorization could not be completed.')
+   const tokens=await oauthTokenResponse(tokenResponse)
    const profileResponse=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+tokens.access_token}})
    const profile=await json(profileResponse,'Could not verify the Google account.')
    if(!profile.email||profile.email_verified!==true)throw Error('Choose a verified Google account.')
@@ -366,4 +374,4 @@ async function readJson(req){
  try{return JSON.parse(Buffer.concat(chunks).toString()||'{}')}catch{throw Error('Invalid request body.')}
 }
 
-export const driveInternals={config,seal,unseal,artworks,folders,safeFolderId,sessionActor}
+export const driveInternals={config,seal,unseal,artworks,folders,safeFolderId,sessionActor,oauthTokenResponse}

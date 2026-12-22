@@ -13,6 +13,20 @@ test('encrypts tokens with authenticated encryption and rejects tampering',()=>{
  assert.throws(()=>driveInternals.unseal(encrypted,key,'workspace-2'))
 })
 
+test('reports Google OAuth error codes without exposing provider descriptions',async()=>{
+ await assert.rejects(
+  driveInternals.oauthTokenResponse(Response.json(
+   {error:'invalid_client',error_description:'private diagnostic detail'},
+   {status:400}
+  )),
+  error=>{
+   assert.match(error.message,/invalid_client/)
+   assert.doesNotMatch(error.message,/private diagnostic detail/)
+   return true
+  }
+ )
+})
+
 test('lists only supported images and descends only when requested',async()=>{
  const previous=globalThis.fetch
  globalThis.fetch=async input=>{
