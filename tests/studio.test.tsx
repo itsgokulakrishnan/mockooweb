@@ -68,6 +68,17 @@ describe('Template Studio workflow',()=>{
   fireEvent.change(screen.getByLabelText('Output width'),{target:{value:'2000'}});expect((screen.getByLabelText('Output height') as HTMLInputElement).value).toBe('1500');
   await user.selectOptions(screen.getByLabelText('Output format'),'JPEG');expect((screen.getByLabelText('Output quality') as HTMLInputElement).disabled).toBe(false);
  });
+ it('accepts artwork larger than 10 MB up to the artwork library limit',async()=>{
+  const OriginalImage=globalThis.Image;
+  class DecodableImage{naturalWidth=100;naturalHeight=100;onload:(()=>void)|null=null;onerror:(()=>void)|null=null;set src(_:string){queueMicrotask(()=>this.onload?.())}}
+  vi.stubGlobal('Image',DecodableImage);
+  try{
+   await setup();const file=new File(['png'],'large.png',{type:'image/png'});
+   Object.defineProperty(file,'size',{value:11*1024*1024});
+   fireEvent.change(screen.getByLabelText('Upload artwork to place'),{target:{files:[file]}});
+   expect(await screen.findByAltText('Uploaded artwork to place')).toBeTruthy();
+  }finally{vi.stubGlobal('Image',OriginalImage)}
+ });
 });
 describe('Configuration and rendering boundaries',()=>{
  it('rejects invalid transforms, output sizes, and incomplete matching rules',()=>{
