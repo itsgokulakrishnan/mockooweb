@@ -1,18 +1,29 @@
 import type { Category, LibraryTemplate, Orientation } from '../templates/types';
 export type FitMode = 'Cover'|'Contain'|'Stretch'|'Original Size';
+export type BackgroundRatio = 'original'|'portrait'|'square'|'landscape';
 export type PsdLayer = {contentSize?:{width:number;height:number};id:string; name:string; kind:'group'|'smart-object'|'pixel'|'fill'|'effect'; visible:boolean; editableVisibility:boolean; editableColor?:boolean; bounds?:{x:number;y:number;width:number;height:number}; children?:PsdLayer[]};
 export interface StudioDocument {source:'sample'|'photopea'; layers:PsdLayer[]; originalPreviewUrl?:string}
 export interface Placement {alignment?:string;fit:FitMode;x:number;y:number;scale:number;rotation:number}
 export interface StudioConfig {
  version:1; name:string;category:Category;targetIds:string[];placements:Record<string,Placement>;
- visibility:Record<string,boolean>;colors:Record<string,string>;
+ visibility:Record<string,boolean>;colors:Record<string,string>;backgroundLayerId?:string;
  artwork?:{name:string;dataUrl:string;width:number;height:number};
  matching:{enabled:boolean;productType:string;tags:string;tagMode:'any'|'all';orientation:Orientation|'Any';priority:number};
- output:{width:number;height:number;format:'PNG'|'JPEG'|'WebP';quality:number;lockRatio:boolean};
+ output:{width:number;height:number;format:'PNG'|'JPEG'|'WebP';quality:number;lockRatio:boolean;backgroundRatio?:BackgroundRatio};
  savedAt?:string;
 }
 export const defaultPlacement:Placement={fit:'Cover',x:0,y:0,scale:100,rotation:0};
 export function flattenLayers(layers:PsdLayer[]):PsdLayer[]{return layers.flatMap(l=>[l,...flattenLayers(l.children||[])])}
+export function detectBackgroundLayer(layers:PsdLayer[]){
+ const fullCanvas=flattenLayers(layers).filter(layer=>(layer.kind==='pixel'||layer.kind==='smart-object')&&layer.bounds&&layer.bounds.x<=2&&layer.bounds.y<=2&&layer.bounds.width>=96&&layer.bounds.height>=96)
+ return fullCanvas.find(layer=>/background|backdrop|(?:^|[\s_-])bg(?:$|[\s_-])/i.test(layer.name))?.id
+}
+export function backgroundCanvasSize(width:number,height:number,ratio:BackgroundRatio){
+ const aspect=ratio==='portrait'?4/5:ratio==='square'?1:ratio==='landscape'?4/3:width/height
+ if(ratio==='original')return {width,height}
+ if(aspect>=width/height)return {width:Math.ceil(height*aspect),height}
+ return {width,height:Math.ceil(width/aspect)}
+}
 export function getStudioDocument(t:LibraryTemplate):StudioDocument {
  if(t.studioDocument)return t.studioDocument;
  if(!t.sample)return {source:'photopea',layers:[]};
@@ -39,6 +50,12 @@ export function validateConfig(config:StudioConfig,document:StudioDocument,mode:
  if(!Number.isInteger(config.output.width)||!Number.isInteger(config.output.height)||config.output.width<64||config.output.height<64||config.output.width>12000||config.output.height>12000)errors.push('Output dimensions must be whole numbers between 64 and 12,000 pixels.');
  if(config.output.width*config.output.height>60000000)errors.push('Output must not exceed 60 megapixels.');
  if(!Number.isFinite(config.output.quality)||config.output.quality<1||config.output.quality>100)errors.push('Output quality must be between 1 and 100.');
+ if(config.backgroundLayerId&&!flattenLayers(document.layers).some(layer=>layer.id===config.backgroundLayerId&&(layer.kind==='pixel'||layer.kind==='smart-object')))errors.push('Choose a detected image layer for the background.');
+ if(config.output.backgroundRatio&&config.output.backgroundRatio!=='original'){
+  const background=flattenLayers(document.layers).find(layer=>layer.id===config.backgroundLayerId&&(layer.kind==='pixel'||layer.kind==='smart-object'))
+  if(!background)errors.push('Select the PSD background image layer before choosing a background ratio.');
+  else if(!visibleLayers(document.layers,config.visibility).has(background.id))errors.push('Show the selected background image layer before choosing a background ratio.');
+ }
  const ids=new Set(flattenLayers(document.layers).filter(l=>l.kind==='smart-object').map(l=>l.id));
  if(mode!=='draft'&&document.source==='photopea'){
  const visible=visibleLayers(document.layers,config.visibility)

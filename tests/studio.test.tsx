@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TemplateStudio from '../src/features/studio/TemplateStudio';
-import { getStudioDocument, initialConfig, validateConfig, type StudioDocument } from '../src/features/studio/model';
+import { backgroundCanvasSize, detectBackgroundLayer, getStudioDocument, initialConfig, validateConfig, type StudioDocument } from '../src/features/studio/model';
 import { offlineRenderer as photopeaRenderer, isPhotopeaMessage, type PsdRenderer } from '../src/features/studio/renderer';
 import StudioPreview from '../src/features/studio/StudioPreview';
 import { templateRepository } from '../src/features/templates/repository';
@@ -90,8 +90,39 @@ describe('Template Studio workflow',()=>{
   await setup('uploaded')
   expect((screen.getByLabelText('Replace Poster Art') as HTMLInputElement).checked).toBe(true)
  });
+ it('auto-selects a clearly named full-canvas PSD background layer',async()=>{
+  const document:StudioDocument={source:'photopea',layers:[
+   {id:'0',name:'Poster Art',kind:'smart-object',visible:true,editableVisibility:true,bounds:{x:20,y:20,width:60,height:60}},
+   {id:'1',name:'Background image',kind:'pixel',visible:true,editableVisibility:true,bounds:{x:0,y:0,width:100,height:100}}
+  ]}
+  await templateRepository.add({...sampleTemplates[0],id:'uploaded',name:'Uploaded PSD',sample:false,scene:null,smartObjectCount:1,detection:'complete',studioDocument:document,smartObjects:[{id:'0',name:'Poster Art',layerPath:['0'],width:400,height:500,replacementMode:'fill'}]},new Blob(['source']))
+  const {user}=await setup('uploaded')
+  await user.click(screen.getByRole('button',{name:'Template'}))
+  expect((screen.getByLabelText('PSD background image layer') as HTMLSelectElement).value).toBe('1')
+ });
 });
 describe('Configuration and rendering boundaries',()=>{
+ it('keeps the original PSD composition dimensions while calculating background-only aspect presets',()=>{
+  expect(backgroundCanvasSize(2400,3200,'original')).toEqual({width:2400,height:3200})
+  expect(backgroundCanvasSize(2400,3200,'portrait')).toEqual({width:2560,height:3200})
+  expect(backgroundCanvasSize(2400,3200,'square')).toEqual({width:3200,height:3200})
+  expect(backgroundCanvasSize(2400,3200,'landscape')).toEqual({width:4267,height:3200})
+  expect(backgroundCanvasSize(4000,3000,'portrait')).toEqual({width:4000,height:5000})
+ });
+ it('detects a full-canvas PSD background layer without mistaking the frame smart object',()=>{
+  expect(detectBackgroundLayer([
+   {id:'frame',name:'Poster Art',kind:'smart-object',visible:true,editableVisibility:true,bounds:{x:20,y:10,width:60,height:80}},
+   {id:'bg',name:'Background image',kind:'pixel',visible:true,editableVisibility:true,bounds:{x:0,y:0,width:100,height:100}}
+  ])).toBe('bg')
+ });
+ it('requires a visible image layer for background aspect presets',()=>{
+  const document:StudioDocument={source:'photopea',layers:[{id:'bg',name:'Background',kind:'pixel',visible:true,editableVisibility:true,bounds:{x:0,y:0,width:100,height:100}},{id:'frame',name:'Frame',kind:'smart-object',visible:true,editableVisibility:true}]}
+  const config={...initialConfig(sampleTemplates[0]),targetIds:['frame'],backgroundLayerId:'bg'}
+  config.output.backgroundRatio='square'
+  expect(validateConfig(config,document,'save')).toEqual([])
+  config.visibility.bg=false
+  expect(validateConfig(config,document,'save').join(' ')).toContain('Show the selected background image layer')
+ });
  it('rejects invalid transforms, output sizes, and incomplete matching rules',()=>{
   const doc=getStudioDocument(sampleTemplates[0]),config=initialConfig(sampleTemplates[0]);config.targetIds=['artwork-1'];config.placements['artwork-1']={fit:'Cover',x:0,y:0,scale:0,rotation:200};config.output.width=NaN;config.matching.enabled=true;
   const errors=validateConfig(config,doc,'save');expect(errors.some(e=>e.includes('dimensions'))).toBe(true);expect(errors.some(e=>e.includes('transforms'))).toBe(true);expect(errors.some(e=>e.includes('product type'))).toBe(true);

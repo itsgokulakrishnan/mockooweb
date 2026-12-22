@@ -12,7 +12,7 @@ import {templateRepository} from '../templates/repository'
 import type {LibraryTemplate} from '../templates/types'
 import TemplateThumbnail from '../templates/TemplateThumbnail'
 import {generatorRepository as repo} from '../generator/repository'
-import {defaultExport,generatorConfig,type GeneratedMockup,type Project,type ExportSettings} from '../generator/model'
+import {backgroundCanvasSize,defaultExport,generatorConfig,type GeneratedMockup,type Project,type ExportSettings} from '../generator/model'
 import {renderImageSceneMockup,renderMockup,blobDataUrl} from '../generator/render'
 import {photopeaRenderer,type PsdRenderer} from '../studio/renderer'
 import StudioPreview from '../studio/StudioPreview'
@@ -163,6 +163,13 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  }
  async function start(retry=false){
  if(control.current)return
+ if(s.backgroundRatio&&s.backgroundRatio!=='original'&&ts.some(template=>template.imageScene))return report('Portrait, Square, and Landscape background ratios apply only to PSD templates. Choose Original for batches with image scenes.')
+ if(s.backgroundRatio&&s.backgroundRatio!=='original'){
+  const missing=ts.filter(template=>!template.imageScene&&!generatorConfig(template).backgroundLayerId)
+  if(missing.length)return report('Select a PSD background image layer in Template Studio for: '+missing.map(template=>template.name).join(', ')+'.')
+  const oversized=ts.filter(template=>!template.imageScene).find(template=>{const output=backgroundCanvasSize(template.width,template.height,s.backgroundRatio!);return output.width>12000||output.height>12000||output.width*output.height>60000000})
+  if(oversized)return report(`The ${s.backgroundRatio} canvas for “${oversized.name}” exceeds export size limits. Choose Original or a smaller source PSD.`)
+ }
  if(driveBatch&&!driveBatchReady(arts,ts,jobs))return report('Google Drive batches require exactly five different compatible templates or image scenes for every selected artwork.')
  const errors=validateBulkSettings(s)
  if(errors.length)return report(errors.join(' '))
@@ -218,7 +225,9 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  </section>
  <section><h2>Export settings</h2><div className="bfields">
  <label>Format<select value={s.format} onChange={e=>settings({format:e.target.value as ExportSettings['format']})}><option value="JPEG">JPG</option><option>PNG</option><option>WebP</option></select></label>
- <label>Resolution<select value={s.size} onChange={e=>settings({size:e.target.value==='source'?'source':'custom'})}><option value="source">Original template or scene</option><option value="custom">Custom pixels</option></select></label>
+ <label>Resolution<select value={s.size} onChange={e=>settings({size:e.target.value==='source'?'source':'custom',backgroundRatio:'original'})}><option value="source">Original template or scene</option><option value="custom">Custom pixels</option></select></label>
+ <label>PSD background ratio<select aria-label="PSD background ratio" value={s.backgroundRatio||'original'} onChange={e=>settings({size:'source',backgroundRatio:e.target.value as NonNullable<ExportSettings['backgroundRatio']>})}><option value="original">Original</option><option value="portrait">Portrait · 4:5</option><option value="square">Square · 1:1</option><option value="landscape">Landscape · 4:3</option></select></label>
+ <p>Only the selected PSD background image is adapted. The original frame and artwork placement stay unchanged; the background scales proportionally and crops to fill.</p>
  {s.size==='custom'&&(['width','height'] as const).map(k=><label key={k}>{k}<input type="number" value={s[k]} onChange={e=>settings({[k]:Number(e.target.value)})}/></label>)}
  {s.format==='PNG'?<p>Lossless compression</p>:<><label>Compression<select value={[75,90,98].includes(s.quality)?s.quality:''} onChange={e=>settings({quality:Number(e.target.value)})}><option disabled value="">Custom</option><option value="75">Smaller files</option><option value="90">Balanced</option><option value="98">Highest quality</option></select></label><label>Quality · {s.quality}%<input type="range" min="1" max="100" value={s.quality} onChange={e=>settings({quality:+e.target.value})}/></label></>}
  <label>Project<select value={d.destination} onChange={async e=>{const id=e.target.value;if(id!=='new')return edit({destination:id});const name=prompt('New project name')?.trim();if(name)try{const {project}=await repo.saveOutputs([],null,name);if(project){setProjects([...projects,project]);edit({destination:project.id})}}catch(e){report(String(e))}}}><option value="">Generated Mockups</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}<option value="new">+ New project</option></select></label>

@@ -9,6 +9,7 @@ import {sceneFile} from '../scenes/repository'
 import {render as renderScene} from '../scenes/render'
 import type {Scene,Zone} from '../scenes/model'
 import { getStudioDocument, validateConfig, type StudioConfig } from '../studio/model';
+import { backgroundCanvasSize } from '../studio/model';
 import { type PsdRenderer, type RenderProgress, configFingerprint } from '../studio/renderer';
 import { type ExportSettings, type GeneratedMockup, outputFilename, validateExport } from './model';
 export const exportMime={JPEG:'image/jpeg',PNG:'image/png',WebP:'image/webp'};
@@ -25,7 +26,8 @@ export async function renderMockup(request:{artwork:Artwork;template:LibraryTemp
  if(source.template.updatedAt!==template.updatedAt)throw new Error('This template changed. Refresh the generator and review its configuration.');
  if(!source.template.studioConfig||getStudioDocument(source.template).source!=='photopea'||source.template.detection!=='complete')throw new Error('Configure this template and detect its real PSD layers in Template Studio before rendering.');
  const live=artwork.revisionFile?artwork:(await artworkRepository.list()).artworks.find(a=>a.id===artwork.id);if(!live||live.hash!==artwork.hash)throw new Error('The original artwork changed or was deleted. Select it again before rendering.');
- const config=structuredClone(request.config);config.output={...config.output,format:settings.format,quality:settings.quality,width:settings.size==='source'?template.width:settings.width,height:settings.size==='source'?template.height:settings.height};
+ const config=structuredClone(request.config),ratio=settings.backgroundRatio||'original',dimensions=ratio==='original'?(settings.size==='source'?{width:template.width,height:template.height}:{width:settings.width,height:settings.height}):backgroundCanvasSize(template.width,template.height,ratio);
+ config.output={...config.output,format:settings.format,quality:settings.quality,backgroundRatio:ratio,width:dimensions.width,height:dimensions.height};
  config.artwork={name:artwork.name,dataUrl:await blobDataUrl(artwork.revisionFile?await download(artwork.revisionFile):await artworkRepository.original(artwork.id)),width:artwork.width,height:artwork.height};
  const errors=validateConfig(config,getStudioDocument(source.template),'render');if(errors.length)throw new Error(errors.join(' '));
  signal.throwIfAborted();
@@ -49,6 +51,7 @@ export async function renderMockup(request:{artwork:Artwork;template:LibraryTemp
 
 export async function renderImageSceneMockup(request:{artwork:Artwork;scene:Scene;zoneId:string;template:LibraryTemplate;config:StudioConfig;settings:ExportSettings;batchId:string;index:number},onProgress:(progress:RenderProgress)=>void,signal:AbortSignal):Promise<GeneratedMockup>{
  const {artwork,scene,zoneId,template,settings}=request
+ if(settings.backgroundRatio&&settings.backgroundRatio!=='original')throw Error('Portrait, Square, and Landscape background ratios are available for PSD templates. Choose Original for image scenes.')
  if(!template.imageScene||template.imageScene.sceneId!==scene.id||template.imageScene.zoneId!==zoneId)throw Error('The selected image scene placement is invalid.')
  const selectedZone=scene.zones.find(zone=>zone.id===zoneId)
  if(!selectedZone)throw Error('The selected placement area no longer exists. Choose the scene again.')

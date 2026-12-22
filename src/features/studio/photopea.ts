@@ -56,6 +56,21 @@ async function composite(editor:PhotopeaEditor){
  if(!image||imageFormat(image.slice(0,16))!=='PNG')throw Error('Photopea returned no valid PNG composite.')
  return createImageBitmap(new Blob([image],{type:'image/png'}))
 }
+async function fitBackground(editor:PhotopeaEditor,layerId:string,width:number,height:number){
+ if(!/^\d+(\.\d+)*$/.test(layerId))throw Error('Invalid background image layer path.')
+ await editor.script('Adapt background image to canvas',`
+ var d=app.activeDocument,l=layer("${layerId}")
+ if((l.kind!==LayerKind.PIXEL&&l.kind!==LayerKind.SMARTOBJECT)||!l.visible)throw Error("The selected background image layer is unavailable.")
+ if(l.isBackgroundLayer)l.isBackgroundLayer=false
+ d.resizeCanvas(UnitValue(${width},"px"),UnitValue(${height},"px"),AnchorPosition.MIDDLECENTER)
+ var b=l.bounds,lw=px(b[2])-px(b[0]),lh=px(b[3])-px(b[1])
+ if(lw<=0||lh<=0)throw Error("The selected background image has no visible pixels.")
+ var scale=Math.max(${width}/lw,${height}/lh)
+ if(scale>1.0001)l.resize(scale*100,scale*100,AnchorPosition.MIDDLECENTER)
+ b=l.bounds
+ l.translate(${width}/2-(px(b[0])+px(b[2]))/2,${height}/2-(px(b[1])+px(b[3]))/2)
+ `)
+}
 function canvas(width:number,height:number){
  const el=document.createElement('canvas');el.width=width;el.height=height
  const ctx=el.getContext('2d')
@@ -100,6 +115,10 @@ export const photopea:PsdRenderer={
  const doc=await inspectTree(editor,source)
  const errors=validateConfig(config,doc,'render')
  if(errors.length)throw Error(errors.join(' '))
+ if(config.output.backgroundRatio&&config.output.backgroundRatio!=='original'){
+  const sourceSize=parsePsdHeader(await source.slice(0,26).arrayBuffer())
+  if(config.output.width<sourceSize.width||config.output.height<sourceSize.height)throw Error('The selected background ratio must keep the full original PSD canvas so its frame is not cropped.')
+ }
  const art=new Image()
  if(!config.artwork?.dataUrl.startsWith('data:image/'))throw Error('Missing artwork image.')
  art.src=config.artwork.dataUrl;await art.decode()
@@ -132,6 +151,10 @@ export const photopea:PsdRenderer={
  }
  const changes=flattenLayers(doc.layers).filter(l=>typeof config.visibility[l.id]==='boolean').map(l=>'layer("'+l.id+'").visible='+config.visibility[l.id]).join(';')
  if(changes)await editor.script('Apply layer visibility',changes)
+ if(config.output.backgroundRatio&&config.output.backgroundRatio!=='original'){
+  if(!config.backgroundLayerId)throw Error('Select the PSD background image layer before choosing a background ratio.')
+  await fitBackground(editor,config.backgroundLayerId,config.output.width,config.output.height)
+ }
  progress({stage:'exporting',percent:85})
  const bitmap=await composite(editor)
  const {width,height,quality,format}=config.output
