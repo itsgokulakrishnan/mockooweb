@@ -1,7 +1,9 @@
 import encodeMozJpeg from '@jsquash/jpeg/encode'
 import {optimise as optimisePng} from '@jsquash/oxipng'
 
-type Request={id:string;image:Blob;format:'JPEG'|'PNG';quality:number}
+type Request=
+ |{id:string;image:Blob;format:'PNG';quality:number}
+ |{id:string;image:ImageBitmap;format:'JPEG';quality:number}
 interface WorkerScope{
  onmessage:((event:MessageEvent<Request>)=>void)|null
  postMessage(message:unknown,transfer?:Transferable[]):void
@@ -15,7 +17,7 @@ scope.onmessage=async({data}:MessageEvent<Request>)=>{
   if(data.format==='PNG'){
    buffer=await optimisePng(await data.image.arrayBuffer(),{level:4,optimiseAlpha:false})
   }else{
-   bitmap=await createImageBitmap(data.image)
+   bitmap=data.image
    const canvas=new OffscreenCanvas(bitmap.width,bitmap.height)
    const context=canvas.getContext('2d')
    if(!context)throw Error('Could not optimize JPEG without a canvas context.')

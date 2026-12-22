@@ -1,19 +1,20 @@
 import {beforeEach,expect,it,vi} from 'vitest'
 import {encodeImageCanvas} from '../src/persistence/imageEncoding'
 
-const requests:Array<{format:string;quality:number}>=[]
+const requests:Array<{format:string;quality:number;image:unknown}>=[]
+const bitmap={width:10,height:10,close:vi.fn()}
 class TestWorker{
  onmessage:((event:MessageEvent)=>void)|null=null
  onerror:((event:ErrorEvent)=>void)|null=null
  onmessageerror:(()=>void)|null=null
- postMessage(request:{id:string;format:string;quality:number}){
-  requests.push({format:request.format,quality:request.quality})
+ postMessage(request:{id:string;format:string;quality:number;image:unknown}){
+  requests.push({format:request.format,quality:request.quality,image:request.image})
   const buffer=new ArrayBuffer(request.format==='JPEG'?2048:1024)
   queueMicrotask(()=>this.onmessage?.({data:{id:request.id,buffer}} as MessageEvent))
  }
  terminate(){}
 }
-beforeEach(()=>{requests.length=0;vi.stubGlobal('Worker',TestWorker)})
+beforeEach(()=>{requests.length=0;bitmap.close.mockClear();vi.stubGlobal('Worker',TestWorker);vi.stubGlobal('createImageBitmap',vi.fn(async()=>bitmap))})
 
 function largeCanvas(mimeType:string){
  const canvas=document.createElement('canvas')
@@ -26,14 +27,16 @@ it('losslessly optimizes large PNGs in a worker without changing format',async()
  const output=await encodeImageCanvas(largeCanvas('image/png'),'PNG')
  expect(output.type).toBe('image/png')
  expect(output.size).toBe(1024)
- expect(requests).toEqual([{format:'PNG',quality:90}])
+ expect(requests).toEqual([{format:'PNG',quality:90,image:expect.any(Blob)}])
 })
 
-it('uses worker-based MozJPEG at the selected quality',async()=>{
- const output=await encodeImageCanvas(largeCanvas('image/jpeg'),'JPEG',92)
+it('encodes large JPEGs from original canvas pixels at the selected quality',async()=>{
+ const canvas=largeCanvas('image/jpeg')
+ const output=await encodeImageCanvas(canvas,'JPEG',92)
  expect(output.type).toBe('image/jpeg')
  expect(output.size).toBe(2048)
- expect(requests).toEqual([{format:'JPEG',quality:92}])
+ expect(requests).toEqual([{format:'JPEG',quality:92,image:bitmap}])
+ expect(createImageBitmap).toHaveBeenCalledWith(canvas)
 })
 
 it('does not silently convert large WebP files to another format',async()=>{
