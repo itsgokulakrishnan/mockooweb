@@ -33,7 +33,7 @@ it('accumulates separately selected Drive artworks without duplicates',()=>{
  expect(mergeDriveArtworks([first],[second,first])).toEqual([first,second])
 })
 
-it('keeps local preferences separate from verified stores and planned integrations',async()=>{
+it('does not present saved Shopify preferences as a verified connection',async()=>{
  localStorage.clear()
  render(<Integrations/>)
  await screen.findByText('Planned integrations')
@@ -41,12 +41,10 @@ it('keeps local preferences separate from verified stores and planned integratio
  fireEvent.click(within(card).getByText('Connect'))
  const modal=within(screen.getByRole('dialog'))
  expect(modal.getByText('Connect store').hasAttribute('disabled')).toBe(true)
+ expect(modal.queryByLabelText('Sync new products')).toBeNull()
  fireEvent.change(modal.getByPlaceholderText('studio.myshopify.com'),{target:{value:'a.myshopify.com'}})
- fireEvent.click(modal.getByLabelText('Sync new products'))
  fireEvent.click(modal.getByText('Save preferences'))
  await modal.findByText(/No account was connected/)
- fireEvent.change(modal.getByPlaceholderText('studio.myshopify.com'),{target:{value:'b.myshopify.com'}})
- expect((modal.getByLabelText('Sync new products') as HTMLInputElement).checked).toBe(false)
  expect(within(card).getByText('Setup required')).toBeTruthy()
  expect(screen.queryByText('Connected')).toBeNull()
 })

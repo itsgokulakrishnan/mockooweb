@@ -142,6 +142,38 @@ See the [Photopea workflow](src/features/studio/README.md). Shopify sync and
 publishing require a connected provider service. Stored preferences alone
 do not establish a connection.
 
+## Create Shopify draft products
+
+The Shopify Products page can create one Draft product per artwork and attach
+selected generated mockups to its media gallery. Product title, description,
+SEO title/description, price, compare-at price, SKU, vendor, product type, tags,
+collections, custom metafields and existing product metaobject references can
+be set per artwork. Products remain Draft; Mockoo does not publish them to
+sales channels. Mockup images must be 20 MB or smaller. Duplicate prevention
+is scoped to the connected workspace, store and artwork.
+
+Create a Shopify app in the Shopify Dev Dashboard and configure its Admin API
+scopes as `read_products`, `write_products`, and `read_metaobjects`. Add the
+exact callback URL
+`https://<your-vercel-domain>/api/integrations/shopify/callback` to the app's
+allowed redirect URLs. Configure the app's client ID, client secret, callback
+URL, and a private 64-character hex `SHOPIFY_TOKEN_ENCRYPTION_KEY` as server
+environment variables. Generate the encryption key with `openssl rand -hex 32`.
+For Vercel, also configure `DATABASE_URL` (and `DATABASE_URL_UNPOOLED` when
+available); the Shopify OAuth migration is applied by the existing migration
+runner. Set `VITE_INTEGRATIONS_API=true` at build time and redeploy. Never put
+the Shopify client secret, encryption key, or access tokens in frontend
+variables. When using `npm start`, the sample callback uses port 3100. For
+Vite development, set the callback to the Vite origin (usually port 5173) and
+register that exact URL in the Shopify app.
+
+In Mockoo, connect the store from **Integrations → Shopify**, then open
+**Shopify Products → Create draft products**. Choose an artwork, select its
+generated mockups, edit its product fields and choose collections. Existing
+Shopify product metaobject reference fields are discovered from that store's
+definitions; other metafields can be entered manually. Review the created
+product link in Shopify before activating it.
+
 ## Google Drive batch generation
 
 The Drive integration uses a server-side OAuth client and stores refresh tokens

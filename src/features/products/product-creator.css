@@ -1,0 +1,51 @@
+.product-creator{max-width:1180px;margin:0 auto;padding:24px}
+.product-creator>.br:first-child{align-items:flex-start}
+.product-creator>.br:first-child a{display:inline-flex;align-items:center;gap:6px;color:var(--purple);font-size:12px}
+.product-creator h1{margin:8px 0}
+.draft-badge{padding:5px 9px;border-radius:20px;background:#fff2dc;color:#9a5c00;font-size:10px;font-weight:700;letter-spacing:.08em}
+.product-creator-store{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.product-creator-store>label{display:flex;align-items:center;gap:12px;min-width:280px}
+.product-creator-store>span{font-size:12px;color:var(--muted)}
+.product-creator-artworks{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.product-creator-artworks>label{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;padding:10px;cursor:pointer}
+.product-creator-artworks>label.selected{border-color:var(--purple);background:#faf8ff}
+.product-creator-artworks img{width:48px;height:54px;object-fit:contain;border-radius:5px}
+.product-creator-artworks span{display:grid;gap:4px;min-width:0}
+.product-creator-artworks strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.product-creator-artworks small,.product-creator-form small{font-size:10px;color:var(--muted)}
+.product-creator-form>.br:first-child{align-items:center}
+.product-creator-form>.br:first-child img{width:46px;height:50px;object-fit:contain}
+.product-creator-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.product-creator-fields label{display:grid;gap:5px;font-size:11px}
+.product-creator-fields label:nth-child(2){grid-column:span 2}
+.product-creator-fields label:nth-child(10){grid-column:span 2}
+.product-creator-fields input,.product-creator-fields textarea,.product-creator-fields select,.product-creator-options select,.product-creator-custom input,.product-creator-custom select{width:100%;min-width:0}
+.product-creator-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.product-creator-options fieldset,.product-creator-custom,.product-creator-mockups{border:1px solid var(--border);border-radius:9px;padding:12px;min-width:0}
+.product-creator-options legend,.product-creator-custom legend,.product-creator-mockups legend{padding:0 6px;font-size:11px;font-weight:700}
+.product-creator-options fieldset>label{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:11px}
+.product-creator-options fieldset>label input{width:auto}
+.product-creator-options fieldset>label select{flex:1}
+.product-creator-custom{margin-top:14px}
+.product-creator-custom>.br{gap:7px;margin:8px 0}
+.product-creator-custom>.br button{flex:none}
+.product-creator-mockups{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:14px}
+.product-creator-mockups>label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px;border:1px solid var(--border);border-radius:7px;padding:7px;font-size:10px;overflow:hidden}
+.product-creator-mockups>label img{grid-column:1/-1;width:100%;height:100px;object-fit:contain;background:#f8f7f9}
+.product-creator-mockups>label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.product-creator p.created,.product-creator p.failed{display:flex;align-items:center;gap:7px}
+.product-creator p.created{color:#167649}
+.product-creator p.failed{color:#b42318}
+.product-creator p a{display:inline-flex;align-items:center;gap:4px}
+.product-creator-footer{position:sticky;bottom:0;display:flex;justify-content:space-between;align-items:center;gap:14px;margin:18px -24px -24px;padding:14px 24px;background:var(--surface);border-top:1px solid var(--border);box-shadow:0 -8px 20px #1111110a}
+.product-creator-footer>span{font-size:12px;color:var(--muted)}
+.product-creator-footer .spin{animation:product-spin 1s linear infinite}
+@keyframes product-spin{to{transform:rotate(360deg)}}
+@media(max-width:700px){
+ .product-creator{padding:16px}
+ .product-creator-store,.product-creator-options{display:grid;grid-template-columns:1fr}
+ .product-creator-store>label{min-width:0}
+ .product-creator-fields{grid-template-columns:1fr}
+ .product-creator-fields label:nth-child(2),.product-creator-fields label:nth-child(10){grid-column:auto}
+ .product-creator-footer{margin:16px -16px -16px;padding:12px 16px}
+}

@@ -11,6 +11,7 @@ import TemplateThumbnail from '../templates/TemplateThumbnail'
 import {OutputImage} from '../generator/OutputPanel'
 import Results from '../bulk/Results'
 import Bulk from '../bulk/Bulk'
+import ProductCreator from './ProductCreator'
 import {restoreDraft,compatibility} from '../bulk/model'
 import {blank,disconnected,matches,productRows,type Catalog,type Rule,type Row,type StoreConnector} from './catalog'
 import './products.css'
@@ -23,7 +24,11 @@ async function fetchData(connector:StoreConnector){
  return {...assets,templates,outputs:generated.outputs,stores}
 }
 const initial={search:'',status:'',collection:'',generation:'',mode:'',order:'Title'}
-export default function Products({id,search,dirty,connector=disconnected}:{id:string;search:string;dirty:(v:boolean)=>void;connector?:StoreConnector}){
+type Props={id:string;search:string;dirty:(v:boolean)=>void;connector?:StoreConnector}
+export default function Products(props:Props){
+ return props.id==='create'?<ProductCreator/>:<ShopifyCatalogue {...props}/>
+}
+function ShopifyCatalogue({id,search,dirty,connector=disconnected}:Props){
  const [data,setData]=useState<Awaited<ReturnType<typeof fetchData>>>(),[catalog,set]=useState<Catalog>({}),[domain,store]=useState('')
  const [filters,filter]=useState(initial),[page,turn]=useState(0),[tab,open]=useState(tabs[0]),[selected,choose]=useState<string[]>([]),[review,mark]=useState<string[]>([])
  const [error,fail]=useState(''),[busy,wait]=useState(false),[assigning,assign]=useState(false),[picks,pick]=useState<string[]>([])
@@ -110,7 +115,7 @@ export default function Products({id,search,dirty,connector=disconnected}:{id:st
  return <main className="bulk pc sp">
  {r&&back}
  <div className="br"><div><h1>{r?r.p.name:'Shopify Products'}</h1><p>{r?r.p.sku+' · '+r.id+' · '+shop:'Manage source artwork, template assignments and product galleries.'}</p></div>
- {!r&&<select aria-label="Shopify store" disabled={busy} value={shop} onChange={e=>{store(e.target.value);sessionStorage.setItem('shop-domain',e.target.value);filter(initial);choose([]);turn(0);fail('')}}>{!shop&&<option>No stores</option>}{domains.map(d=><option key={d}>{d}</option>)}</select>}{syncButton}</div>
+ {!r&&<><select aria-label="Shopify store" disabled={busy} value={shop} onChange={e=>{store(e.target.value);sessionStorage.setItem('shop-domain',e.target.value);filter(initial);choose([]);turn(0);fail('')}}>{!shop&&<option>No stores</option>}{domains.map(d=><option key={d}>{d}</option>)}</select><a className="button secondary" href="#/products/create">Create draft products</a></>}{syncButton}</div>
  <section className="br"><strong>{connected?'Connected':rows.length&&rows.every(x=>x.sample)?'Sample catalogue · Disconnected':'Store disconnected'}</strong>
  <span>Last synced · {format(r?r.p.syncedAt:prefs.syncedAt)}</span>
  {r?auto(r):<label><input type="checkbox" disabled={!shop||busy} checked={!!prefs.auto} onChange={e=>persist({auto:e.target.checked})}/> Automatic sync</label>}

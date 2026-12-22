@@ -4,6 +4,7 @@ import {resolve} from 'node:path'
 import {connect} from './db.mjs'
 import {list,write,file,overview} from './store.mjs'
 import {handleGoogleDrive} from './google-drive.mjs'
+import {handleShopify} from './shopify.mjs'
 const local='00000000-0000-4000-8000-000000000001'
 // Without an identity provider, keep each loopback installation separate.
 async function installation(dir){
@@ -28,19 +29,22 @@ export function api(env,dev=false){
  }
  async function middleware(req,res,next){
  const drive=/^\/api\/integrations\/drive(?:\/|\?|$)/.test(req.url)
- if(!req.url.startsWith('/api/data/')&&!drive)return next()
+ const shopify=/^\/api\/integrations\/shopify(?:\/|\?|$)/.test(req.url)
+ if(!req.url.startsWith('/api/data/')&&!drive&&!shopify)return next()
  res.setHeader('Cache-Control','no-store')
  res.setHeader('Content-Type','application/json')
  res.setHeader('X-Content-Type-Options','nosniff')
  try{
- if(drive){
+ if(drive||shopify){
   const {cloud,db,actor}=await(pending??=init().catch(error=>{
    pending=undefined
    console.error('Workspace initialization failed',error.code||'configuration',error.message.replace(/postgres(?:ql)?:\/\/\S+/g,'[redacted]'))
    throw Error('Could not initialize workspace storage. Check database configuration and server logs.')
   }))
   const browserSessions=env.VERCEL==='1'
-  await handleGoogleDrive(req,res,{env,db,cloud,actor,hosted:hosted&&!browserSessions,browserSessions})
+  const context={env,db,cloud,actor,hosted:hosted&&!browserSessions,browserSessions}
+  if(drive)await handleGoogleDrive(req,res,context)
+  else await handleShopify(req,res,context)
   return
  }
  const path=req.url.slice(10)

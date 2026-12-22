@@ -49,7 +49,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
     return
    }
    if(!state?.enabled)throw Error('Connection service is unavailable.')
-   const receipt=await api.execute(p,{action,accountId:account?.id,domain:name,settings:['connect','configure'].includes(action)?settings:undefined},controller.signal)
+   const receipt=await api.execute(p,{action,accountId:account?.id,domain:name||(shop?account?.id:undefined),settings:['connect','configure'].includes(action)?settings:undefined},controller.signal)
    if(controller.signal.aborted)return
    if(receipt.authorizationPath){
     const target=new URL(receipt.authorizationPath,location.origin)
@@ -100,7 +100,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
  {accounts.map(a=><button key={a.id} className="in-account" onClick={()=>setup(p,a)}>{a.label}<span>{a.status==='expired'?'Reconnect':'Manage'}</span></button>)}
  <footer>{s===null?<button className="button secondary" onClick={()=>reload(n=>n+1)}>Retry</button>:<>
  {(p.id!=='photopea'||s?.enabled)&&(!accounts.length||p.id==='shopify')&&<button className="button secondary" disabled={!s||planned(p)} onClick={()=>setup(p)}><Plus size={14}/>{accounts.length?'Add store':'Connect'}</button>}
- <button hidden={p.id==='drive'&&!accounts.length} disabled={!s} onClick={()=>setup(p,accounts[0])}><Settings2 size={15}/> {accounts.length?'Settings':'Configure'}</button></>}</footer></article>
+ <button hidden={p.id==='shopify'||p.id==='drive'&&!accounts.length} disabled={!s} onClick={()=>setup(p,accounts[0])}><Settings2 size={15}/> {accounts.length?'Settings':'Configure'}</button></>}</footer></article>
  })}</div></section>
  })}
  <div className="in-empty">No matching integrations. Try another search or filter.</div>

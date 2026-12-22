@@ -2,7 +2,7 @@ import {state as localStorage} from '../../persistence/state'
 import {workspace} from '../../persistence/client'
 import {token} from '../../persistence/supabase'
 export const providers = [
- {id:'shopify',name:'Shopify',category:'Commerce',description:'Import products and artwork, then publish approved mockups to product galleries.',options:['Import product artwork','Sync new products','Enable publishing after review']},
+ {id:'shopify',name:'Shopify',category:'Commerce',description:'Create draft products per artwork, add generated mockups, and manage product details.',options:[]},
  {id:'photopea',name:'Photopea',category:'Rendering',description:'Process PSD templates and replace smart objects while preserving layer effects.',options:['Inspect layers on upload','Use for batch rendering']},
  {id:'photoshop',name:'Adobe Photoshop',category:'Rendering',description:'Use Photoshop as an alternative rendering engine for layered PSD mockups.',options:['Use as default renderer','Preserve embedded profiles']},
  {id:'drive',name:'Google Drive',category:'File import',description:'Import original artwork from selected folders and export generated mockups to Drive.',options:[]},
@@ -24,14 +24,12 @@ export interface Service {
 // OAuth credentials and provider tokens never enter the preferences store.
 const deployed=(import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_INTEGRATIONS_API==='true'
 async function request(provider:Provider,signal:AbortSignal,body?:Request){
- if(provider.id!=='drive')throw Error('This integration service is not available.')
+ if(!['drive','shopify'].includes(provider.id))throw Error('This integration service is not available.')
  const headers:Record<string,string>={}
- if(provider.id==='drive'){
-  headers['X-Mockoo-Request']='drive'
-  if(workspace)headers['X-Workspace']=workspace.id
-  const access=await token()
-  if(access)headers.Authorization='Bearer '+access
- }
+ headers['X-Mockoo-Request']=provider.id
+ if(workspace)headers['X-Workspace']=workspace.id
+ const access=await token()
+ if(access)headers.Authorization='Bearer '+access
  if(body)headers['Content-Type']='application/json'
  const response=await fetch('/api/integrations/'+provider.id,{
   cache:'no-store',credentials:'same-origin',signal,redirect:'error',headers,
@@ -44,7 +42,7 @@ async function request(provider:Provider,signal:AbortSignal,body?:Request){
 }
 export const service:Service={
  async inspect(provider,signal){
-  if(!deployed||provider.id!=='drive')return {enabled:false,accounts:[]}
+  if(!deployed||!['drive','shopify'].includes(provider.id))return {enabled:false,accounts:[]}
   const state=await request(provider,signal)
   if(typeof state?.enabled!=='boolean'||!Array.isArray(state.accounts)||state.accounts.some((a:Account)=>!a?.id||!a.label||!['connected','expired'].includes(a.status)||!a.settings))throw Error('Unable to verify connection status.')
   return state
