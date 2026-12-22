@@ -6,6 +6,7 @@ import { defaultExport, generatorConfig, outputFilename, validateExport, type Ge
 import { generatorRepository } from '../src/features/generator/repository';
 import { renderMockup } from '../src/features/generator/render';
 import { buildZip, crc32 } from '../src/features/generator/zip';
+import { createShopifyExport } from '../src/features/generator/shopifyCsv';
 import { validatePublish, type ShopifyMockupPublisher } from '../src/features/generator/publishing';
 import { artworkRepository } from '../src/features/artworks/repository';
 import { templateRepository } from '../src/features/templates/repository';
@@ -41,10 +42,10 @@ describe('Mockup Generator workflow',()=>{
   const stored=await generatorRepository.load();expect(stored.draft?.artworkId).toBe('real-art');expect(stored.draft?.configs['sample-5'].placements['artwork-1']).toMatchObject({fit:'Contain',rotation:15});expect(stored.draft?.configs['sample-5'].artwork).toBeUndefined();unmount();await setup();expect(await screen.findByText('Product Artwork')).toBeTruthy();expect(screen.getByText('2', {selector:'.generator-section-title h2>span'})).toBeTruthy();
  });
  it('reports disconnected rendering and retries without creating pretend outputs',async()=>{
-  const {user}=await setup();await chooseArtwork(user);await user.click(screen.getAllByRole('button',{name:'Generate Mockups',exact:true})[0]);expect(await screen.findByText(/Photopea is not connected. No PSD render/)).toBeTruthy();expect(offline.render).not.toHaveBeenCalled();await user.click(screen.getByLabelText('Retry Soft light living room'));await waitFor(()=>expect(screen.getByText(/Photopea is not connected. No PSD render/)).toBeTruthy());expect((await generatorRepository.load()).outputs).toHaveLength(0);expect((screen.getByRole('button',{name:'Download all ZIP'}) as HTMLButtonElement).disabled).toBe(true);await user.click(screen.getByRole('button',{name:'Publish to Shopify'}));expect(screen.getByText('No generated images selected')).toBeTruthy();expect((screen.getByRole('button',{name:'Publish selected images'}) as HTMLButtonElement).disabled).toBe(true);
+  const {user}=await setup();await chooseArtwork(user);await user.click(screen.getAllByRole('button',{name:'Generate Mockups',exact:true})[0]);expect(await screen.findByText(/Photopea is not connected. No PSD render/)).toBeTruthy();expect(offline.render).not.toHaveBeenCalled();await user.click(screen.getByLabelText('Retry Soft light living room'));await waitFor(()=>expect(screen.getByText(/Photopea is not connected. No PSD render/)).toBeTruthy());expect((await generatorRepository.load()).outputs).toHaveLength(0);expect((screen.getByRole('button',{name:'Download all ZIP'}) as HTMLButtonElement).disabled).toBe(true);expect((screen.getByRole('button',{name:'Download Shopify CSV'}) as HTMLButtonElement).disabled).toBe(true);expect((screen.getByRole('button',{name:'CSV + mockups ZIP'}) as HTMLButtonElement).disabled).toBe(true);await user.click(screen.getByRole('button',{name:'Publish to Shopify'}));expect(screen.getByText('No generated images selected')).toBeTruthy();expect((screen.getByRole('button',{name:'Publish selected images'}) as HTMLButtonElement).disabled).toBe(true);
  });
  it('accepts only verified adapter results, saves to a project, and reviews publishing',async()=>{
-  const publisher:ShopifyMockupPublisher={connected:false,publish:vi.fn()};const {user}=await setup(connected,publisher);await chooseArtwork(user);await chooseRealTemplate(user);await user.click(screen.getAllByRole('button',{name:'Generate Mockups',exact:true})[0]);await screen.findByText('Actual PSD output received');expect(connected.render).toHaveBeenCalledTimes(1);expect(vi.mocked(connected.render).mock.calls[0][0].preserveOriginalDocument).toBe(true);expect(screen.getByText('Unsaved output')).toBeTruthy();await user.click(screen.getByRole('button',{name:'Save selected'}));await user.selectOptions(screen.getByLabelText('Generated mockup destination'),'new');await user.type(screen.getByLabelText('Project name'),'Botanical launch');await user.click(screen.getByRole('button',{name:'Save mockups'}));await screen.findByText('Saved to project');const stored=await generatorRepository.load();expect(stored.outputs).toHaveLength(1);expect(stored.projects[0].name).toBe('Botanical launch');expect(stored.outputs[0].blob.size).toBe(png.length);expect(stored.outputs[0].config.artwork).toBeUndefined();
+  const publisher:ShopifyMockupPublisher={connected:false,publish:vi.fn()};const {user}=await setup(connected,publisher);await chooseArtwork(user);await chooseRealTemplate(user);await user.click(screen.getAllByRole('button',{name:'Generate Mockups',exact:true})[0]);await screen.findByText('Actual PSD output received');expect(connected.render).toHaveBeenCalledTimes(1);expect(vi.mocked(connected.render).mock.calls[0][0].preserveOriginalDocument).toBe(true);expect(screen.getByText('Unsaved output')).toBeTruthy();expect((screen.getByRole('button',{name:'Download Shopify CSV'}) as HTMLButtonElement).disabled).toBe(false);expect((screen.getByRole('button',{name:'CSV + mockups ZIP'}) as HTMLButtonElement).disabled).toBe(false);await user.click(screen.getByRole('button',{name:'Save selected'}));await user.selectOptions(screen.getByLabelText('Generated mockup destination'),'new');await user.type(screen.getByLabelText('Project name'),'Botanical launch');await user.click(screen.getByRole('button',{name:'Save mockups'}));await screen.findByText('Saved to project');const stored=await generatorRepository.load();expect(stored.outputs).toHaveLength(1);expect(stored.projects[0].name).toBe('Botanical launch');expect(stored.outputs[0].blob.size).toBe(png.length);expect(stored.outputs[0].config.artwork).toBeUndefined();
   await user.click(screen.getByRole('button',{name:'Publish to Shopify'}));expect(within(screen.getByRole('dialog')).getByText('Botanical print')).toBeTruthy();await user.click(screen.getByLabelText('I reviewed these images, their order, and the linked product.'));await user.click(screen.getByRole('button',{name:'Publish selected images'}));expect(await screen.findByText('Shopify publishing is not connected. No images have been uploaded or published.')).toBeTruthy();expect(publisher.publish).not.toHaveBeenCalled();
  });
  it('publishes only the reviewed order to the selected product through a connected test adapter',async()=>{
@@ -61,6 +62,45 @@ describe('Mockup Generator workflow',()=>{
  });
 });
 describe('Rendering and export boundaries',()=>{
+ it('exports one Shopify product with ordered mockup rows and a matching image bundle',()=>{
+  const first={id:'one',filename:'room-one.png',templateName:'Bright room',product:{...product,name:'Botanical, "prints"'},artworkId:'real-art',artworkName:'Product Artwork',blob:new Blob(['one'])} as GeneratedMockup;
+  const second={...first,id:'two',filename:'room-two.png',templateName:'Warm room',blob:new Blob(['two'])};
+  const other={...first,id:'other',product:{...product,productId:'another-product',name:'Other print'},filename:'other.png',blob:new Blob(['other'])};
+  const {csv,manifest,files}=createShopifyExport([first,second,other]);
+  const parseRow=(line:string)=>{
+   const cells:string[]=[];let cell='',quoted=false;
+   for(let index=0;index<line.length;index++){
+    const char=line[index];
+    if(quoted&&char==='"'&&line[index+1]==='"'){cell+='"';index++}
+    else if(char==='"')quoted=!quoted;
+    else if(char===','&&!quoted){cells.push(cell);cell=''}
+    else cell+=char;
+   }
+   cells.push(cell);return cells;
+  };
+  const rows=csv.slice(1).trimEnd().split('\r\n').map(parseRow),headers=rows[0],products=rows.slice(1);
+  const column=(name:string)=>headers.indexOf(name);
+  expect(headers).toContain('Body (HTML)');
+  expect(headers).toContain('Image Src');
+  expect(headers).not.toContain('Mockup Filename');
+  expect(products).toHaveLength(3);
+  expect(products[0][column('Title')]).toBe('Botanical, "prints"');
+  expect(products[0][column('Variant SKU')]).toBe('BOT-001');
+  expect(products[0][column('Status')]).toBe('draft');
+  expect(products[0][column('Image Src')]).toBe('');
+  expect(products[1][column('Title')]).toBe('');
+  expect(products[1][column('Handle')]).toBe(products[0][column('Handle')]);
+  expect(products[1][column('Image Position')]).toBe('2');
+  expect(products[2][column('Handle')]).not.toBe(products[0][column('Handle')]);
+  const manifestRows=manifest.trimEnd().split('\r\n').map(parseRow);
+  expect(manifestRows[0]).toEqual(['Handle','Title','Image Position','Mockup Filename']);
+  expect(manifestRows.slice(1).map(row=>row[3])).toEqual(files.map(file=>file.name));
+  expect(files.map(file=>file.name)).toEqual([
+   'mockups/'+products[0][column('Handle')]+'/room-one.png',
+   'mockups/'+products[0][column('Handle')]+'/room-two.png',
+   'mockups/'+products[2][column('Handle')]+'/other.png'
+  ]);
+ });
  it('rejects sample sources and stale original versions with a connected adapter',async()=>{
   const req={artwork:realArtwork,template:sampleTemplates[0],config:generatorConfig(sampleTemplates[0]),settings:defaultExport,batchId:'test',index:1};await expect(renderMockup(req,connected,()=>{},new AbortController().signal)).rejects.toThrow('sample scene');await expect(renderMockup({...req,template:realTemplate,artwork:{...realArtwork,hash:'old'}},connected,()=>{},new AbortController().signal)).rejects.toThrow('changed or was deleted');expect(connected.render).not.toHaveBeenCalled();
  });
