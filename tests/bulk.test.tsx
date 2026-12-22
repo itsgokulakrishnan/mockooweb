@@ -5,11 +5,16 @@ import BulkScenePicker from '../src/features/bulk/BulkScenePicker'
 import {runBatch} from '../src/features/bulk/runner'
 import {compatibility,driveArtworkSelection,driveBatchReady,planBatch} from '../src/features/bulk/model'
 import {imageSceneTemplate,parseImageSceneTemplateId} from '../src/features/bulk/imageSceneTemplate'
+import {artworkRepository} from '../src/features/artworks/repository'
+import {templateRepository} from '../src/features/templates/repository'
+import {state as localStorage} from '../src/persistence/state'
 import type {Scene} from '../src/features/scenes/model'
-import {offlineRenderer} from '../src/features/studio/renderer'
+import {configFingerprint,offlineRenderer,type PsdRenderer} from '../src/features/studio/renderer'
 import {sampleTemplates} from '../src/features/templates/sampleData'
-import {defaultExport} from '../src/features/generator/model'
+import {defaultExport,generatorConfig} from '../src/features/generator/model'
 import type {Artwork} from '../src/features/artworks/types'
+import type {LibraryTemplate} from '../src/features/templates/types'
+const png=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG1kAAAAASUVORK5CYII='),c=>c.charCodeAt(0))
 it('excludes incompatible and duplicated pairs and discards cancelled work',async()=>{
  const a={id:'id',width:3000,height:2000} as Artwork
  const jobs=planBatch([a,a],sampleTemplates.slice(0,2),[],defaultExport,[])
@@ -30,6 +35,33 @@ it('allows manual assignments and blocks offline renders',async()=>{
  expect(input.checked).toBe(true)
  fireEvent.click(screen.getAllByRole('button',{name:'Start Bulk Generation'})[0])
  expect(screen.getByRole('alert').textContent).toContain('Photopea is disconnected')
+})
+
+it('renders artwork through the PSD adapter in the Bulk Generator preview',async()=>{
+ await templateRepository.list()
+ const art=(await artworkRepository.list()).artworks[0]!,targetId='0.1'
+ const template:LibraryTemplate={...sampleTemplates[0],id:'bulk-psd-preview',name:'Bulk PSD Preview',width:2400,height:3200,fileName:'bulk-preview.psd',sample:false,scene:null,status:'Ready',detection:'complete',smartObjectCount:1,smartObjects:[{id:targetId,name:'Poster Art',layerPath:['0','1'],width:2400,height:3200,replacementMode:'fill'}],studioDocument:{source:'photopea',layers:[{id:targetId,name:'Poster Art',kind:'smart-object',visible:true,editableVisibility:true,bounds:{x:20,y:10,width:60,height:80},contentSize:{width:2400,height:3200}}]}}
+ const config=generatorConfig(template);config.targetIds=[targetId];config.output={width:2400,height:3200,format:'PNG',quality:90,lockRatio:true};template.studioConfig=config
+ await templateRepository.add(template,new Blob(['test PSD']))
+ localStorage.setItem('mockoo.bulk.v1',JSON.stringify({version:1,artworkIds:[art.id],templateIds:[template.id],excluded:[],settings:{...defaultExport,format:'PNG'},destination:'',collectionId:'',groupBy:'artwork',jobs:[],batchId:'',status:'draft'}))
+ const createImageBitmap=globalThis.createImageBitmap,createObjectURL=URL.createObjectURL
+ vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:2400,height:3200,close:vi.fn()})))
+ URL.createObjectURL=vi.fn(()=> 'blob:bulk-preview')
+ const renderer:PsdRenderer={connected:true,inspect:vi.fn(),render:vi.fn(async request=>({image:new Blob([png],{type:'image/png'}),mimeType:'image/png',configFingerprint:configFingerprint(request.config),warnings:[]}))}
+ try{
+  render(<Bulk renderer={renderer}/>)
+  await screen.findByText('1 expected mockups')
+  fireEvent.click(screen.getByRole('button',{name:'Preview samples'}))
+  expect(await screen.findByAltText(`Preview of ${art.name} in ${template.name}`)).toBeTruthy()
+  expect(renderer.render).toHaveBeenCalledTimes(1)
+  const request=vi.mocked(renderer.render).mock.calls[0][0]
+  expect(request.config.targetIds).toEqual([targetId])
+  expect(request.config.artwork?.name).toBe(art.name)
+ }finally{
+  localStorage.removeItem('mockoo.bulk.v1')
+  URL.createObjectURL=createObjectURL
+  vi.stubGlobal('createImageBitmap',createImageBitmap)
+ }
 })
 
 it('allows any number of Drive artworks while requiring five templates',async()=>{

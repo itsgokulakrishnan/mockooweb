@@ -43,7 +43,7 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  const [driveDialog,setDriveDialog]=useState<'import'|'output'|null>(null),[driveExporting,setDriveExporting]=useState(false),[driveExportStatus,setDriveExportStatus]=useState(''),[driveExportFailures,setDriveExportFailures]=useState<string[]>([])
  const [driveEnabled,setDriveEnabled]=useState(false),[driveConnected,setDriveConnected]=useState(false)
  const [imageScenes,setImageScenes]=useState<Scene[]>([]),[sceneError,setSceneError]=useState('')
- const [picker,pick]=useState<'templates'|'artworks'|'shopify'|'scenes'|null>(null),[preview,show]=useState(-1),[url,image]=useState(''),[scenePreviewUrl,setScenePreviewUrl]=useState('')
+ const [picker,pick]=useState<'templates'|'artworks'|'shopify'|'scenes'|null>(null),[preview,show]=useState(-1),[url,image]=useState(''),[scenePreviewUrl,setScenePreviewUrl]=useState(''),[previewError,setPreviewError]=useState('')
  const control=useRef<BatchControl|null>(null),dialog=useRef<HTMLDialogElement>(null)
  useEffect(()=>{let live=true
  Promise.all([ar.list(),templateRepository.list(),repo.load()]).then(([a,t,g])=>{
@@ -98,21 +98,25 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  useEffect(()=>{
   let live=true,previewUrl=''
   const controller=new AbortController()
-  image('');setScenePreviewUrl('')
+   image('');setScenePreviewUrl('');setPreviewError('')
   if(art&&scene){
    dialog.current?.showModal()
    if(scene.imageScene){
     const imageScene=imageScenes.find(item=>item.id===scene.imageScene!.sceneId)
-    if(!imageScene){report('This image scene is unavailable. Choose it again from the Scene Library.');return()=>{live=false}}
+     if(!imageScene){const message='This image scene is unavailable. Choose it again from the Scene Library.';setPreviewError(message);report(message);return()=>{live=false}}
     renderImageSceneMockup({artwork:art,scene:imageScene,zoneId:scene.imageScene.zoneId,template:scene,config:generatorConfig(scene),settings:s,batchId:'preview',index:preview},()=>{},controller.signal)
      .then(async output=>{const blob=await bytesOf(output.blob);if(live){previewUrl=URL.createObjectURL(blob);setScenePreviewUrl(previewUrl)}})
-     .catch(error=>{if(live)report(error instanceof Error?error.message:'Could not preview this image scene.')})
-   }else{
+      .catch(error=>{if(live){const message=error instanceof Error?error.message:'Could not preview this image scene.';setPreviewError(message);report(message)}})
+    }else if(scene.sample){
     ar.preview(art.id).then(blobDataUrl).then(value=>{if(live)image(value)}).catch(error=>{if(live)report(error instanceof Error?error.message:'Could not load artwork preview.')})
+    }else{
+     renderMockup({artwork:art,template:scene,config:generatorConfig(scene),settings:renderSettings(s),batchId:'bulk-preview',index:preview},renderer,()=>{},controller.signal)
+      .then(async output=>{const blob=await bytesOf(output.blob);if(live){previewUrl=URL.createObjectURL(blob);setScenePreviewUrl(previewUrl)}})
+      .catch(error=>{if(live){const message=error instanceof Error?error.message:'Could not render this PSD preview.';setPreviewError(message);report(message)}})
    }
   }
   return()=>{live=false;controller.abort();if(previewUrl)URL.revokeObjectURL(previewUrl)}
- },[art,scene,imageScenes,s,preview])
+  },[art,scene,imageScenes,s,preview,renderer])
  async function ingest(files?:File[]){
  const selected=new Set(d.artworkIds),errors:string[]=[]
  working('Importing…')
@@ -234,6 +238,6 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  {picker==='scenes'&&<BulkScenePicker scenes={imageScenes} selected={d.templateIds.filter(id=>!!parseImageSceneTemplateId(id))} onApply={ids=>{const psdIds=d.templateIds.filter(id=>!parseImageSceneTemplateId(id));edit({templateIds:[...psdIds,...ids]});pick(null)}} onClose={()=>pick(null)}/>}
  {picker&&picker!=='scenes'&&<BulkPicker kind={picker} artworks={all} templates={library} selected={picker==='templates'?d.templateIds.filter(id=>!parseImageSceneTemplateId(id)):d.artworkIds} onApply={ids=>{edit(picker==='templates'?{templateIds:[...d.templateIds.filter(id=>!!parseImageSceneTemplateId(id)),...ids]}:{artworkIds:ids});pick(null)}} onClose={()=>pick(null)}/>}
  {driveDialog&&<DriveFolderDialog purpose={driveDialog} onClose={()=>setDriveDialog(null)} onChoose={(folder:DriveFolder,files?:DriveArtwork[])=>{setDriveDialog(null);if(driveDialog==='output')edit({driveOutputFolder:{id:folder.id,name:folder.name}});else if(files)void ingestDrive(files)}}/>}
- {art&&scene&&<dialog className="bpreview" ref={dialog} onCancel={()=>show(-1)}><div className="br"><h2>{art.name} × {scene.name}</h2><button disabled={!preview} onClick={()=>show(preview-1)}>Previous</button>{preview+1}/{jobs.length}<button disabled={preview===jobs.length-1} onClick={()=>show(preview+1)}>Next</button><button aria-label="Close preview" onClick={()=>show(-1)}><X/></button></div>{scene.imageScene?scenePreviewUrl?<img className="bulk-scene-preview-image" src={scenePreviewUrl} alt={`Preview of ${art.name} in ${scene.name}`}/>:<p role="status">Rendering image-scene preview…</p>:<StudioPreview template={scene} document={getStudioDocument(scene)} config={{...generatorConfig(scene),artwork:url?{...art,dataUrl:url}:undefined}} resultUrl={null} onSelect={()=>{}} onError={report}/>}</dialog>}
+ {art&&scene&&<dialog className="bpreview" ref={dialog} onCancel={()=>show(-1)}><div className="br"><h2>{art.name} × {scene.name}</h2><button disabled={!preview} onClick={()=>show(preview-1)}>Previous</button>{preview+1}/{jobs.length}<button disabled={preview===jobs.length-1} onClick={()=>show(preview+1)}>Next</button><button aria-label="Close preview" onClick={()=>show(-1)}><X/></button></div>{scene.sample&&!scene.imageScene?<StudioPreview template={scene} document={getStudioDocument(scene)} config={{...generatorConfig(scene),artwork:url?{...art,dataUrl:url}:undefined}} resultUrl={null} onSelect={()=>{}} onError={report}/>:scenePreviewUrl?<img className="bulk-scene-preview-image" src={scenePreviewUrl} alt={`Preview of ${art.name} in ${scene.name}`}/>:previewError?<p role="alert">{previewError}</p>:<p role="status">{scene.imageScene?'Rendering image-scene preview…':'Rendering PSD preview…'}</p>}</dialog>}
  </main>
 }
