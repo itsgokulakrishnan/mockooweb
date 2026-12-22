@@ -5,6 +5,9 @@ import { artworkRepository } from '../artworks/repository';
 import { imageFormat } from '../artworks/import';
 import { templateRepository } from '../templates/repository';
 import type { LibraryTemplate } from '../templates/types';
+import {sceneFile} from '../scenes/repository'
+import {render as renderScene} from '../scenes/render'
+import type {Scene,Zone} from '../scenes/model'
 import { getStudioDocument, validateConfig, type StudioConfig } from '../studio/model';
 import { type PsdRenderer, type RenderProgress, configFingerprint } from '../studio/renderer';
 import { type ExportSettings, type GeneratedMockup, outputFilename, validateExport } from './model';
@@ -42,4 +45,54 @@ export async function renderMockup(request:{artwork:Artwork;template:LibraryTemp
  // Persist only configuration references; originals remain in their dedicated repositories.
  const savedConfig={...config,artwork:undefined};
  return {id:crypto.randomUUID(),batchId:request.batchId,artworkId:artwork.id,artworkHash:artwork.hash,artworkName:artwork.name,artworkFileName:artwork.fileName,templateId:template.id,templateName:template.name,templateRevision:template.updatedAt,config:savedConfig,blob:await watermark(rendered.image,settings.quality),filename:outputFilename(settings,artwork.name,template.name,request.index),width,height,format:settings.format,createdAt:new Date().toISOString(),projectId:null,product:artwork.product?{...artwork.product}:undefined,sampleProduct:!!artwork.product&&artwork.sample,warnings:rendered.warnings};
+}
+
+export async function renderImageSceneMockup(request:{artwork:Artwork;scene:Scene;zoneId:string;template:LibraryTemplate;config:StudioConfig;settings:ExportSettings;batchId:string;index:number},onProgress:(progress:RenderProgress)=>void,signal:AbortSignal):Promise<GeneratedMockup>{
+ const {artwork,scene,zoneId,template,settings}=request
+ if(!template.imageScene||template.imageScene.sceneId!==scene.id||template.imageScene.zoneId!==zoneId)throw Error('The selected image scene placement is invalid.')
+ const selectedZone=scene.zones.find(zone=>zone.id===zoneId)
+ if(!selectedZone)throw Error('The selected placement area no longer exists. Choose the scene again.')
+ const exportErrors=validateExport(settings)
+ if(exportErrors.length)throw Error(exportErrors.join(' '))
+ signal.throwIfAborted();onProgress({stage:'opening',percent:5})
+ const room=await createImageBitmap(await sceneFile(scene.file))
+ const bitmaps=new Map<string,ImageBitmap>()
+ try{
+  const zones:Zone[]=scene.zones.map(zone=>zone.id===zoneId?{...zone,artworkId:artwork.id}:zone)
+  const artworkIds=[...new Set(zones.map(zone=>zone.artworkId).filter(Boolean))]
+  for(const id of artworkIds){
+   signal.throwIfAborted()
+   const blob=id===artwork.id&&artwork.revisionFile?await download(artwork.revisionFile):await artworkRepository.original(id)
+   bitmaps.set(id,await createImageBitmap(blob))
+  }
+  let mask:HTMLImageElement|undefined
+  if(scene.analysis?.mask){
+   mask=new Image();mask.src=scene.analysis.mask;await mask.decode()
+  }
+  const width=settings.size==='source'?scene.width:settings.width
+  const height=settings.size==='source'?scene.height:settings.height
+  const scale=width/scene.width
+  if(settings.size==='custom'&&Math.abs(Math.round(scene.height*scale)-height)>1)throw Error('Custom output dimensions must match this image scene’s aspect ratio. Choose source resolution or matching custom dimensions.')
+  const canvas=document.createElement('canvas')
+  signal.throwIfAborted();onProgress({stage:'replacing',percent:35})
+  renderScene(canvas,room,zones,bitmaps,scale,mask)
+  signal.throwIfAborted();onProgress({stage:'exporting',percent:80})
+  const mimeType=exportMime[settings.format]
+  const rendered=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?.size&&blob.type===mimeType?resolve(blob):reject(Error('Could not encode the image scene at the selected format or resolution.')),mimeType,settings.quality/100))
+  signal.throwIfAborted()
+  if(imageFormat(await rendered.slice(0,16).arrayBuffer())!==settings.format)throw Error('The image scene renderer returned an invalid image file.')
+  const outputConfig=structuredClone(request.config)
+  outputConfig.output={...outputConfig.output,width:canvas.width,height:canvas.height,format:settings.format,quality:settings.quality}
+  const {artwork:_,...savedConfig}=outputConfig
+  return {
+   id:crypto.randomUUID(),batchId:request.batchId,artworkId:artwork.id,artworkHash:artwork.hash,
+   artworkName:artwork.name,artworkFileName:artwork.fileName,templateId:template.id,templateName:template.name,
+   templateRevision:scene.updatedAt,sourceType:'image-scene',config:savedConfig,
+   blob:await watermark(rendered,settings.quality),filename:outputFilename(settings,artwork.name,template.name,request.index),
+   width:canvas.width,height:canvas.height,format:settings.format,createdAt:new Date().toISOString(),projectId:null,
+   product:artwork.product?{...artwork.product}:undefined,sampleProduct:!!artwork.product&&artwork.sample,warnings:[]
+  }
+ }finally{
+  room.close();bitmaps.forEach(bitmap=>bitmap.close())
+ }
 }

@@ -13,10 +13,13 @@ import type {LibraryTemplate} from '../templates/types'
 import TemplateThumbnail from '../templates/TemplateThumbnail'
 import {generatorRepository as repo} from '../generator/repository'
 import {defaultExport,generatorConfig,type GeneratedMockup,type Project,type ExportSettings} from '../generator/model'
-import {renderMockup,blobDataUrl} from '../generator/render'
+import {renderImageSceneMockup,renderMockup,blobDataUrl} from '../generator/render'
 import {photopeaRenderer,type PsdRenderer} from '../studio/renderer'
 import StudioPreview from '../studio/StudioPreview'
 import {getStudioDocument} from '../studio/model'
+import {listScenes} from '../scenes/repository'
+import type {Scene} from '../scenes/model'
+import SceneThumbnail from '../scenes/SceneThumbnail'
 import {runBatch,type BatchControl} from './runner'
 import {bulkFilename,compatibility,driveArtworkSelection,driveBatchReady,pairId,planBatch,renderSettings,restoreDraft,validateBulkSettings,type BulkDraft,type BulkJob} from './model'
 import {bytesOf} from '../../persistence/files'
@@ -24,6 +27,8 @@ import {downloadDriveArtwork,uploadDriveMockup,type DriveArtwork,type DriveFolde
 import DriveFolderDialog from '../integrations/DriveFolderDialog'
 import {providers,service} from '../integrations/service'
 import BulkPicker from './BulkPicker'
+import BulkScenePicker from './BulkScenePicker'
+import {imageSceneTemplate,parseImageSceneTemplateId} from './imageSceneTemplate'
 import Results from './Results'
 import './bulk.css'
 
@@ -37,7 +42,8 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  const [d,set]=useState(empty),[ready,init]=useState(false),[error,report]=useState(''),[busy,working]=useState(''),[page,turn]=useState(0)
  const [driveDialog,setDriveDialog]=useState<'import'|'output'|null>(null),[driveExporting,setDriveExporting]=useState(false),[driveExportStatus,setDriveExportStatus]=useState(''),[driveExportFailures,setDriveExportFailures]=useState<string[]>([])
  const [driveEnabled,setDriveEnabled]=useState(false),[driveConnected,setDriveConnected]=useState(false)
- const [picker,pick]=useState<'templates'|'artworks'|'shopify'|null>(null),[preview,show]=useState(-1),[url,image]=useState('')
+ const [imageScenes,setImageScenes]=useState<Scene[]>([]),[sceneError,setSceneError]=useState('')
+ const [picker,pick]=useState<'templates'|'artworks'|'shopify'|'scenes'|null>(null),[preview,show]=useState(-1),[url,image]=useState(''),[scenePreviewUrl,setScenePreviewUrl]=useState('')
  const control=useRef<BatchControl|null>(null),dialog=useRef<HTMLDialogElement>(null)
  useEffect(()=>{let live=true
  Promise.all([ar.list(),templateRepository.list(),repo.load()]).then(([a,t,g])=>{
@@ -54,6 +60,7 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  return ()=>{live=false;if(control.current)control.current.controller.abort()}
  },[])
  useEffect(()=>{const controller=new AbortController();service.inspect(driveProvider,controller.signal).then(status=>{if(!controller.signal.aborted){setDriveEnabled(status.enabled);setDriveConnected(status.accounts.some(account=>account.status==='connected'))}}).catch(()=>{if(!controller.signal.aborted){setDriveEnabled(false);setDriveConnected(false)}});return()=>controller.abort()},[])
+ useEffect(()=>{let live=true;listScenes().then(setImageScenes).catch(error=>{if(live)setSceneError(error instanceof Error?error.message:'Could not load image scenes.')});return()=>{live=false}},[])
  useEffect(()=>{if(ready&&workspace?.role!=='viewer')try{localStorage.setItem(key,JSON.stringify(d))
  if(catalog&&d.jobs.length){
  const bySource=new Map<string,BulkJob[]>()
@@ -61,7 +68,16 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  for(const [source,jobs] of bySource)localStorage.setItem(key+'/'+source,JSON.stringify({...d,artworkIds:[source],excluded:[],jobs}))
  }}catch{report('This batch could not be saved. Check your workspace access.')}},[ready,d])
  const arts=useMemo(()=>all.filter(a=>d.artworkIds.includes(a.id)),[all,d.artworkIds])
- const ts=useMemo(()=>library.filter(t=>d.templateIds.includes(t.id)),[library,d.templateIds])
+ const ts=useMemo(()=>[
+  ...library.filter(t=>d.templateIds.includes(t.id)),
+  ...d.templateIds.flatMap(id=>{
+   const reference=parseImageSceneTemplateId(id)
+   if(!reference)return []
+   const scene=imageScenes.find(item=>item.id===reference.sceneId)
+   const template=scene&&imageSceneTemplate(scene,reference.zoneId)
+   return template?[template]:[]
+  })
+ ],[library,d.templateIds,imageScenes])
  const driveBatch=d.driveMode||!!d.driveOutputFolder||arts.some(artwork=>artwork.source==='google-drive')
  const s=d.settings
  const plan=useMemo(()=>planBatch(arts,ts,d.excluded,s,d.destination?outputs.filter(o=>o.projectId===d.destination):outputs),[arts,ts,d.excluded,s,outputs,d.destination])
@@ -73,7 +89,30 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  function edit(values:Partial<BulkDraft>){report('');turn(0);set(old=>({...old,status:'draft',jobs:[],batchId:'',...values}))}
  function settings(values:Partial<ExportSettings>){edit({settings:{...s,...values}})}
  const sample=jobs[preview],art=arts.find(a=>a.id===sample?.artworkId),scene=ts.find(t=>t.id===sample?.templateId)
- useEffect(()=>{let live=true;image('');if(art){dialog.current?.showModal();ar.preview(art.id).then(blobDataUrl).then(u=>{if(live)image(u)}).catch(e=>{show(-1);report(String(e))})}return ()=>{live=false}},[art])
+ const imageSceneTemplates=ts.filter(template=>template.imageScene)
+ function templatePreview(template:LibraryTemplate){
+  if(!template.imageScene)return <TemplateThumbnail template={template}/>
+  const imageScene=imageScenes.find(item=>item.id===template.imageScene!.sceneId)
+  return imageScene?<SceneThumbnail scene={imageScene}/>:<span>Scene unavailable</span>
+ }
+ useEffect(()=>{
+  let live=true,previewUrl=''
+  const controller=new AbortController()
+  image('');setScenePreviewUrl('')
+  if(art&&scene){
+   dialog.current?.showModal()
+   if(scene.imageScene){
+    const imageScene=imageScenes.find(item=>item.id===scene.imageScene!.sceneId)
+    if(!imageScene){report('This image scene is unavailable. Choose it again from the Scene Library.');return()=>{live=false}}
+    renderImageSceneMockup({artwork:art,scene:imageScene,zoneId:scene.imageScene.zoneId,template:scene,config:generatorConfig(scene),settings:s,batchId:'preview',index:preview},()=>{},controller.signal)
+     .then(async output=>{const blob=await bytesOf(output.blob);if(live){previewUrl=URL.createObjectURL(blob);setScenePreviewUrl(previewUrl)}})
+     .catch(error=>{if(live)report(error instanceof Error?error.message:'Could not preview this image scene.')})
+   }else{
+    ar.preview(art.id).then(blobDataUrl).then(value=>{if(live)image(value)}).catch(error=>{if(live)report(error instanceof Error?error.message:'Could not load artwork preview.')})
+   }
+  }
+  return()=>{live=false;controller.abort();if(previewUrl)URL.revokeObjectURL(previewUrl)}
+ },[art,scene,imageScenes,s,preview])
  async function ingest(files?:File[]){
  const selected=new Set(d.artworkIds),errors:string[]=[]
  working('Importing…')
@@ -120,17 +159,33 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  }
  async function start(retry=false){
  if(control.current)return
- if(driveBatch&&!driveBatchReady(arts,ts,jobs))return report('Google Drive batches require exactly five different compatible PSD templates for every selected artwork.')
+ if(driveBatch&&!driveBatchReady(arts,ts,jobs))return report('Google Drive batches require exactly five different compatible templates or image scenes for every selected artwork.')
  const errors=validateBulkSettings(s)
  if(errors.length)return report(errors.join(' '))
- if(!renderer.connected)return report('Photopea is disconnected. Your plan is saved to your workspace. No rendering jobs started.')
+ const jobsToRun=jobs.filter(job=>job.status==='pending'||retry&&['failed','cancelled'].includes(job.status))
+ const requiresPsdRenderer=jobsToRun.some(job=>!ts.find(template=>template.id===job.templateId)?.imageScene)
+ if(requiresPsdRenderer&&!renderer.connected)return report('Photopea is disconnected. Your plan is saved to your workspace. No PSD rendering jobs started.')
+ try{
+  for(const template of ts.filter(item=>item.imageScene)){
+   if(!imageScenes.some(scene=>scene.id===template.imageScene!.sceneId))throw Error(`Image scene “${template.name}” is unavailable. Select it again from the Scene Library.`)
+   const existing=await templateRepository.get(template.id)
+   if(existing){if(existing.template.updatedAt!==template.updatedAt)await templateRepository.update([template])}
+   else await templateRepository.add(template)
+  }
+ }catch(error){return report('Could not prepare the selected image scenes: '+(error instanceof Error?error.message:String(error)))}
  if(d.collectionId&&!groups.some(g=>g.id===d.collectionId))return report('Choose an existing collection.')
  const batchId=d.batchId||crypto.randomUUID()
  const c={pause:false,controller:new AbortController()};control.current=c
  report('');set({...d,batchId,status:'running'})
  const result=await runBatch(jobs.map(j=>retry&&['failed','cancelled'].includes(j.status)?{...j,status:'pending'}:j),c,async(j,progress,signal)=>{
  const artwork=arts.find(a=>a.id===j.artworkId)!,template=ts.find(t=>t.id===j.templateId)!,index=jobs.findIndex(x=>x.id===j.id)
- const o=await renderMockup({artwork,template,config:generatorConfig(template),settings:renderSettings(s),batchId,index},renderer,progress,signal)
+ const request={artwork,template,config:generatorConfig(template),settings:renderSettings(s),batchId,index}
+ let o:GeneratedMockup
+ if(template.imageScene){
+  const imageScene=imageScenes.find(scene=>scene.id===template.imageScene!.sceneId)
+  if(!imageScene)throw Error(`Image scene “${template.name}” is unavailable. Select it again from the Scene Library.`)
+  o=await renderImageSceneMockup({...request,scene:imageScene,zoneId:template.imageScene.zoneId},progress,signal)
+ }else o=await renderMockup(request,renderer,progress,signal)
  return {...o,filename:bulkFilename(s,artwork,template,index),bulkKey:j.key,collectionIds:d.collectionId?[d.collectionId]:[]}
  },async(_,o)=>{const saved=await repo.saveOutputs([o],d.destination||null);setOutputs(old=>[...old,...saved.outputs])},jobs=>set(old=>({...old,jobs})),Math.min(preferences().limit,renderer.capacity||1))
  control.current=null
@@ -140,23 +195,26 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  if(!ready)return <main>{error||'Loading batch…'}</main>
  const action=<button className="button primary" disabled={locked||!pending.length} onClick={()=>start()}><Play size={15}/>{d.status==='paused'?'Resume':'Start Bulk Generation'}</button>
  return <main className="bulk">
- <div className="br"><div><h1>Bulk Generator</h1><p>Pair artworks with PSD templates and export them in one batch.</p></div><button disabled={locked} hidden={!!catalog} onClick={()=>edit({...empty,driveMode:false,driveOutputFolder:undefined})}>Clear batch</button>{action}</div>
+ <div className="br"><div><h1>Bulk Generator</h1><p>Pair artworks with PSD templates or image scenes and export them in one batch.</p></div><button disabled={locked} hidden={!!catalog} onClick={()=>edit({...empty,driveMode:false,driveOutputFolder:undefined})}>Clear batch</button>{action}</div>
  {error&&<p role="alert">{error}</p>}
  <fieldset disabled={locked}>
  <div hidden={!!catalog}><div className="bsources">
  {([false,true]).map(isT=>{const items=isT?ts:arts;return <section key={String(isT)}><div className="br">{isT?<Layers/>:<Images/>}<h2>{isT?'Templates':'Artworks'} · {items.length}</h2><button className="button secondary" onClick={()=>pick(isT?'templates':'artworks')}>{isT?'Choose templates':'Artwork Library'}</button></div>
- <div className="bstrip">{items.slice(0,5).map(x=><button key={x.id} title={x.name} onClick={()=>pick(isT?'templates':'artworks')}>{'hash' in x?<ArtworkImage artwork={x}/>:<TemplateThumbnail template={x}/>}</button>)}<button onClick={()=>pick(isT?'templates':'artworks')}>+{items.length>5?items.length-5:''}</button></div>
- {isT?<p>Ready templates only · Sample scenes support layout previews.</p>:<div className="br"><label><Upload size={14}/> Upload files<input hidden multiple type="file" accept=".png,.jpg,.jpeg,.webp" onChange={e=>{void ingest(Array.from(e.target.files||[]));e.target.value=''}}/></label><button disabled={!driveEnabled} onClick={()=>driveConnected?setDriveDialog('import'):location.hash='/integrations'}><CloudDownload size={14}/>{driveConnected?'Import from Google Drive':'Connect Google Drive'}</button><button onClick={()=>store.connected?ingest():pick('shopify')}><ShoppingBag size={14}/> Import from Shopify</button></div>}</section>})}
+ <div className="bstrip">{items.slice(0,5).map(x=><button key={x.id} title={x.name} onClick={()=>pick(isT?'templates':'artworks')}>{'hash' in x?<ArtworkImage artwork={x}/>:templatePreview(x)}</button>)}<button onClick={()=>pick(isT?'templates':'artworks')}>+{items.length>5?items.length-5:''}</button></div>
+ {isT?<p>Choose PSD templates and image scenes below. Saved scene zones include their frame, light and shadow settings.</p>:<div className="br"><label><Upload size={14}/> Upload files<input hidden multiple type="file" accept=".png,.jpg,.jpeg,.webp" onChange={e=>{void ingest(Array.from(e.target.files||[]));e.target.value=''}}/></label><button disabled={!driveEnabled} onClick={()=>driveConnected?setDriveDialog('import'):location.hash='/integrations'}><CloudDownload size={14}/>{driveConnected?'Import from Google Drive':'Connect Google Drive'}</button><button onClick={()=>store.connected?ingest():pick('shopify')}><ShoppingBag size={14}/> Import from Shopify</button></div>}</section>})}
+ <section><div className="br"><Images size={15}/><h2>Image scenes · {imageSceneTemplates.length}</h2><button className="button secondary" onClick={()=>pick('scenes')}>Choose image scenes</button></div>
+ <div className="bstrip">{imageSceneTemplates.slice(0,5).map(template=>{const imageScene=imageScenes.find(item=>item.id===template.imageScene!.sceneId);return imageScene?<button key={template.id} title={template.name} onClick={()=>pick('scenes')}><SceneThumbnail scene={imageScene}/></button>:null})}<button onClick={()=>pick('scenes')}>+{imageSceneTemplates.length>5?imageSceneTemplates.length-5:''}</button></div>
+ <p>Use saved room photos without PSDs. Select one placement area per scene; other areas stay unchanged.</p>{sceneError&&<p role="alert">{sceneError}</p>}</section>
  </div>
  </div>{busy}
  <section><div className="br"><h2>Generation matrix</h2><b>{jobs.length} expected mockups</b><button hidden={!!catalog} onClick={()=>edit({excluded:[]})}>Auto-match</button><button className="button secondary" disabled={!jobs.length} onClick={()=>show(0)}><Eye size={15}/> Preview samples</button></div>
- <p>Toggle assignments below. Dashes indicate incompatible pairs. Matching checks orientation and allows up to 18% crop. Sample scenes use canvas estimates.</p>
- {arts.length&&ts.length?<div className="bscroll"><table><thead><tr><th>Artwork</th>{ts.map(t=><th key={t.id}><div><TemplateThumbnail template={t}/></div>{t.name}</th>)}</tr></thead><tbody>{arts.slice(page*20,page*20+20).map(a=><tr key={a.id}><th><span><ArtworkImage artwork={a}/>{a.name}</span></th>{ts.map(t=>{const id=pairId(a.id,t.id),m=compatibility(a,t),off=d.excluded.includes(id);return <td key={id} title={m.reason}>{m.allowed&&(!catalog||catalog.assignments[a.id]?.includes(t.id))?<input type="checkbox" aria-label={a.name+' × '+t.name} checked={!off} onChange={()=>edit({excluded:off?d.excluded.filter(x=>x!==id):[...d.excluded,id]})}/>:'—'}</td>})}</tr>)}</tbody></table></div>:<p>Choose artworks and templates to see compatible assignments.</p>}
+ <p>Toggle assignments below. Dashes indicate incompatible pairs. Matching checks orientation and allows up to 18% crop. Image scenes use their selected placement area.</p>
+ {arts.length&&ts.length?<div className="bscroll"><table><thead><tr><th>Artwork</th>{ts.map(t=><th key={t.id}><div>{templatePreview(t)}</div>{t.name}</th>)}</tr></thead><tbody>{arts.slice(page*20,page*20+20).map(a=><tr key={a.id}><th><span><ArtworkImage artwork={a}/>{a.name}</span></th>{ts.map(t=>{const id=pairId(a.id,t.id),m=compatibility(a,t),off=d.excluded.includes(id);return <td key={id} title={m.reason}>{m.allowed&&(!catalog||catalog.assignments[a.id]?.includes(t.id))?<input type="checkbox" aria-label={a.name+' × '+t.name} checked={!off} onChange={()=>edit({excluded:off?d.excluded.filter(x=>x!==id):[...d.excluded,id]})}/>:'—'}</td>})}</tr>)}</tbody></table></div>:<p>Choose artworks and templates to see compatible assignments.</p>}
  {arts.length>20&&<div className="br"><button disabled={!page} onClick={()=>turn(page-1)}>Previous</button>{page+1} / {Math.ceil(arts.length/20)}<button disabled={(page+1)*20>=arts.length} onClick={()=>turn(page+1)}>Next</button></div>}
  </section>
  <section><h2>Export settings</h2><div className="bfields">
  <label>Format<select value={s.format} onChange={e=>settings({format:e.target.value as ExportSettings['format']})}><option value="JPEG">JPG</option><option>PNG</option><option>WebP</option></select></label>
- <label>Resolution<select value={s.size} onChange={e=>settings({size:e.target.value==='source'?'source':'custom'})}><option value="source">Original PSD</option><option value="custom">Custom pixels</option></select></label>
+ <label>Resolution<select value={s.size} onChange={e=>settings({size:e.target.value==='source'?'source':'custom'})}><option value="source">Original template or scene</option><option value="custom">Custom pixels</option></select></label>
  {s.size==='custom'&&(['width','height'] as const).map(k=><label key={k}>{k}<input type="number" value={s[k]} onChange={e=>settings({[k]:Number(e.target.value)})}/></label>)}
  {s.format==='PNG'?<p>Lossless compression</p>:<><label>Compression<select value={[75,90,98].includes(s.quality)?s.quality:''} onChange={e=>settings({quality:Number(e.target.value)})}><option disabled value="">Custom</option><option value="75">Smaller files</option><option value="90">Balanced</option><option value="98">Highest quality</option></select></label><label>Quality · {s.quality}%<input type="range" min="1" max="100" value={s.quality} onChange={e=>settings({quality:+e.target.value})}/></label></>}
  <label>Project<select value={d.destination} onChange={async e=>{const id=e.target.value;if(id!=='new')return edit({destination:id});const name=prompt('New project name')?.trim();if(name)try{const {project}=await repo.saveOutputs([],null,name);if(project){setProjects([...projects,project]);edit({destination:project.id})}}catch(e){report(String(e))}}}><option value="">Generated Mockups</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}<option value="new">+ New project</option></select></label>
@@ -170,11 +228,12 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  <progress max={jobs.length||1} value={results.length}/><p>{results.length} completed · {pending.length} pending · {failures.length} failed · {jobs.filter(j=>j.status==='cancelled').length} cancelled {active&&active.stage+' '+(active.percent??'')}</p>
  {driveBatch&&<p role="status">Google Drive batches always generate five compatible mockups per artwork.</p>}
  {failures.map(j=><p key={j.id}>{arts.find(a=>a.id===j.artworkId)?.name} × {ts.find(t=>t.id===j.templateId)?.name} — {j.error}</p>)}
- <p>{!renderer.connected&&'Photopea disconnected · Planning and layout previews available. '}Keep this tab open during processing. Saved matches are reused in their original destinations.</p>
+ <p>{ts.some(template=>!template.imageScene)&&!renderer.connected&&'Photopea disconnected · PSD rendering is unavailable. '}Image scenes render locally without Photopea. Keep this tab open during processing. Saved matches are reused in their original destinations.</p>
  {!catalog&&<Results key={results.length} outputs={results} disabled={locked} fixedGroupBy="artwork"/>}
  {results.length>0&&<div className="drive-export"><button className="button secondary" disabled={locked||!driveConnected||!d.driveOutputFolder||!results.length} onClick={()=>void exportToDrive()}><CloudUpload size={15}/>Export results to Google Drive</button>{driveExportStatus&&<p role="status">{driveExportStatus}</p>}{driveExportFailures.map(item=><p role="alert" key={item}>{item}</p>)}</div>}</section>
- {picker&&<BulkPicker kind={picker} artworks={all} templates={library} selected={picker==='templates'?d.templateIds:d.artworkIds} onApply={ids=>{edit(picker==='templates'?{templateIds:ids}:{artworkIds:ids});pick(null)}} onClose={()=>pick(null)}/>}
+ {picker==='scenes'&&<BulkScenePicker scenes={imageScenes} selected={d.templateIds.filter(id=>!!parseImageSceneTemplateId(id))} onApply={ids=>{const psdIds=d.templateIds.filter(id=>!parseImageSceneTemplateId(id));edit({templateIds:[...psdIds,...ids]});pick(null)}} onClose={()=>pick(null)}/>}
+ {picker&&picker!=='scenes'&&<BulkPicker kind={picker} artworks={all} templates={library} selected={picker==='templates'?d.templateIds.filter(id=>!parseImageSceneTemplateId(id)):d.artworkIds} onApply={ids=>{edit(picker==='templates'?{templateIds:[...d.templateIds.filter(id=>!!parseImageSceneTemplateId(id)),...ids]}:{artworkIds:ids});pick(null)}} onClose={()=>pick(null)}/>}
  {driveDialog&&<DriveFolderDialog purpose={driveDialog} onClose={()=>setDriveDialog(null)} onChoose={(folder:DriveFolder,files?:DriveArtwork[])=>{setDriveDialog(null);if(driveDialog==='output')edit({driveOutputFolder:{id:folder.id,name:folder.name}});else if(files)void ingestDrive(files)}}/>}
- {art&&scene&&<dialog className="bpreview" ref={dialog} onCancel={()=>show(-1)}><div className="br"><h2>{art.name} × {scene.name}</h2><button disabled={!preview} onClick={()=>show(preview-1)}>Previous</button>{preview+1}/{jobs.length}<button disabled={preview===jobs.length-1} onClick={()=>show(preview+1)}>Next</button><button aria-label="Close preview" onClick={()=>show(-1)}><X/></button></div><StudioPreview template={scene} document={getStudioDocument(scene)} config={{...generatorConfig(scene),artwork:url?{...art,dataUrl:url}:undefined}} resultUrl={null} onSelect={()=>{}} onError={report}/></dialog>}
+ {art&&scene&&<dialog className="bpreview" ref={dialog} onCancel={()=>show(-1)}><div className="br"><h2>{art.name} × {scene.name}</h2><button disabled={!preview} onClick={()=>show(preview-1)}>Previous</button>{preview+1}/{jobs.length}<button disabled={preview===jobs.length-1} onClick={()=>show(preview+1)}>Next</button><button aria-label="Close preview" onClick={()=>show(-1)}><X/></button></div>{scene.imageScene?scenePreviewUrl?<img className="bulk-scene-preview-image" src={scenePreviewUrl} alt={`Preview of ${art.name} in ${scene.name}`}/>:<p role="status">Rendering image-scene preview…</p>:<StudioPreview template={scene} document={getStudioDocument(scene)} config={{...generatorConfig(scene),artwork:url?{...art,dataUrl:url}:undefined}} resultUrl={null} onSelect={()=>{}} onError={report}/>}</dialog>}
  </main>
 }

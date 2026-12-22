@@ -37,6 +37,12 @@
 .bulk-picker-grid{grid-template-columns:repeat(4,minmax(0,1fr));max-height:49vh;overflow:auto}
 .bulk-choice{border:2px solid #eeeef3;border-radius:10px;text-align:left;padding:4px 4px 10px;min-width:0}
 .bulk-choice.selected{border-color:var(--purple)}
+.bulk-scene-choice{border:2px solid #eeeef3;border-radius:10px;padding:6px;min-width:0}
+.bulk-scene-choice.selected{border-color:var(--purple)}
+.bulk-scene-toggle{width:100%;padding:0;text-align:left}
+.bulk-scene-toggle>div{height:130px;position:relative;overflow:hidden;border-radius:7px;background:#f4f3f7}
+.bulk-scene-choice>label{display:grid;gap:5px;margin:8px 2px 2px;font-size:11px}
+.bulk-scene-choice select{width:100%;min-width:0}
 .bulk-choice>div{height:130px}
 .bulk-choice strong,.bulk-choice small{display:block;margin:5px 4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
 .bulk-check{position:absolute;top:6px;right:6px;background:white;width:20px;height:20px;border-radius:5px;display:grid;place-items:center}
@@ -44,6 +50,7 @@
 .bulk-selection-tools,.bulk-picker-footer{margin:15px 0}
 .bulk-search{flex:1;flex-wrap:nowrap}
 .bpreview .studio-preview-panel{height:65vh;margin-top:16px}
+.bpreview .bulk-scene-preview-image{display:block;max-width:100%;max-height:65vh;margin:16px auto;object-fit:contain}
 .drive-folder-dialog{width:min(720px,94vw)!important}
 .drive-folder-dialog .br:first-child{align-items:flex-start}
 .drive-folder-dialog h2{font:700 18px Manrope}

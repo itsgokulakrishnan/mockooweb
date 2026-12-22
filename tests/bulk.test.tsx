@@ -2,7 +2,9 @@ import {it,expect,vi} from 'vitest'
 import {render,screen,fireEvent} from '@testing-library/react'
 import Bulk from '../src/features/bulk/Bulk'
 import {runBatch} from '../src/features/bulk/runner'
-import {driveArtworkSelection,driveBatchReady,planBatch} from '../src/features/bulk/model'
+import {compatibility,driveArtworkSelection,driveBatchReady,planBatch} from '../src/features/bulk/model'
+import {imageSceneTemplate,parseImageSceneTemplateId} from '../src/features/bulk/imageSceneTemplate'
+import type {Scene} from '../src/features/scenes/model'
 import {offlineRenderer} from '../src/features/studio/renderer'
 import {sampleTemplates} from '../src/features/templates/sampleData'
 import {defaultExport} from '../src/features/generator/model'
@@ -45,4 +47,16 @@ it('allows any number of Drive artworks while requiring five templates',async()=
  },async()=>{saved++},()=>{},1)
  expect(maximum).toBe(1)
  expect(saved).toBe(30)
+})
+
+it('creates compatible batch templates for a selected image-scene placement',()=>{
+ const scene={id:'room-1',name:'Living Room',file:'room.webp',thumbnail:'',width:1600,height:900,createdAt:'now',updatedAt:'now',zones:[{
+  id:'zone-1',artworkId:'',fit:'Contain',frame:'Oak',border:3,mat:4,shadow:32,blur:4,offset:2,light:100,ambient:12,
+  corners:[{x:.41,y:.2},{x:.59,y:.2},{x:.59,y:.7},{x:.41,y:.7}]
+ }]} as Scene
+ const template=imageSceneTemplate(scene,'zone-1')!
+ expect(template.imageScene).toEqual({sceneId:'room-1',zoneId:'zone-1'})
+ expect(parseImageSceneTemplateId(template.id)).toEqual({sceneId:'room-1',zoneId:'zone-1'})
+ expect(imageSceneTemplate(scene,'missing-zone')).toBeNull()
+ expect(compatibility({id:'art',width:640,height:1000} as Artwork,template).allowed).toBe(true)
 })

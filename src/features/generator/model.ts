@@ -12,6 +12,7 @@ export interface Project {
  id:string;name:string;createdAt:string}
 export interface GeneratedMockup {
  review?:'Approved'|'Needs changes'|'In review'; sync?:'Published'|'Sync Failed'; mediaId?:string;
+ sourceType?:'image-scene';
 
  id:string;batchId:string;bulkKey?:string;collectionIds?:string[];artworkId:string;artworkHash:string;artworkName:string;artworkFileName?:string;templateId:string;templateName:string;
  templateRevision:string;config:StudioConfig;blob:import('../../persistence/files').ImageFile;filename:string;width:number;height:number;format:ExportSettings['format'];

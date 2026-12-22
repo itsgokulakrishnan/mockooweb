@@ -90,7 +90,7 @@ export default function Generated({search,dirty,notice}:{search:string;dirty:(v:
  {!!chosen.length&&<fieldset disabled={busy} className="br gm-actions">
  {chosen.length===1&&<button onClick={()=>preview(first)}>Preview</button>}
  <button onClick={()=>update({review:'Approved'})}>Approve</button><button onClick={()=>update({review:'Needs changes'})}>Request changes</button>
- {[...(chosen.length===1?['Rename','Regenerate','Duplicate','Download']:[]),'Move','Download ZIP','Delete','Publish to Shopify'].map(k=><button key={k} onClick={()=>action(k)}>{k}</button>)}</fieldset>}
+ {[...(chosen.length===1?['Rename',...(first.sourceType==='image-scene'?[]:['Regenerate']),'Duplicate','Download']:[]),'Move','Download ZIP','Delete','Publish to Shopify'].map(k=><button key={k} onClick={()=>action(k)}>{k}</button>)}</fieldset>}
  {!rows.length&&<p>No matches. Try a different search or reset the filters.</p>}
  {resultsPage.controls}
  {Array.from(groups).filter(([,items])=>items.some(o=>resultsPage.page.includes(o))).map(([key,items])=><div key={key}>{group!=='Ungrouped'&&<h2>{group==='Artwork'?items[0].artworkName:group==='Project'?project(items[0]):items[0].product?.name||'No product'} · {items.length}</h2>}
@@ -109,9 +109,9 @@ export default function Generated({search,dirty,notice}:{search:string;dirty:(v:
  <div className="br"><button aria-label="Previous" onClick={()=>step(-1)}><ChevronLeft/></button>{index+1} / {visible.length}<button aria-label="Next" onClick={()=>step(1)}><ChevronRight/></button>
  <button aria-label="Zoom out" disabled={zoom<=50} onClick={()=>scale(zoom-25)}><Minus size={16}/></button><button onClick={()=>scale(100)}>{zoom}%</button><button aria-label="Zoom in" disabled={zoom>=400} onClick={()=>scale(zoom+25)}><Plus size={16}/></button>
  <button aria-label="Fullscreen" onClick={()=>{const el=dialog.current!;if(el.matches('.full'))el.classList.remove('full');else el.classList.add('full')}}><Expand size={16}/></button></div>
- <p>Artwork · {current.artworkName}　 PSD · {current.templateName}　 {current.config.category}　 {project(current)}</p>
+ <p>Artwork · {current.artworkName}　 {current.sourceType==='image-scene'?'Image scene':'PSD'} · {current.templateName}　 {current.config.category}　 {project(current)}</p>
  <p>{current.width} × {current.height} · {current.format} · {artworkSize(current.blob.size)} · {new Date(current.createdAt).toLocaleString(undefined,{timeZone:preferences().timezone})} · {review(current)} · {status(current)}</p>
- <div className="br"><button onClick={()=>download(current)}>Download</button><button onClick={()=>{select([current.id]);open('');edit(current)}}>Regenerate</button>
+ <div className="br"><button onClick={()=>download(current)}>Download</button>{current.sourceType!=='image-scene'&&<button onClick={()=>{select([current.id]);open('');edit(current)}}>Regenerate</button>}
  <button onClick={()=>run(()=>repo.editOutputs([current.id],o=>({...o,review:'Needs changes'})))}>Request changes</button>
  <button className="button primary" onClick={()=>run(()=>repo.editOutputs([current.id],o=>({...o,review:'Approved'})))}>Approve</button></div></>}
  {modal==='Storage'&&<><p>{outputs.length} files · {artworkSize(total)} of image data in this workspace</p><p>{duplicates?duplicates.copies.size+' extra copies · '+artworkSize(duplicates.extra)+' of duplicate content':'Checking files…'}</p>

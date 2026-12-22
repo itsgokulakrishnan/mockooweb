@@ -46,7 +46,7 @@ export const legacy = {
   }
   const entries = await result<StoredTemplate[]>(tx.objectStore('templates').getAll());
   await completion;
-  return entries.map(entry => entry.template);
+  return entries.map(entry => entry.template).filter(template=>!template.imageScene);
  },
  async add(template: LibraryTemplate, file?: Blob) {
   const tx = (await db()).transaction('templates', 'readwrite');

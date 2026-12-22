@@ -44,7 +44,7 @@ export const artworks={
  async download(a:Artwork){await saveFile(await artworks.original(a.id),a.fileName)}
 }
 export const templates={
- async list(){return rows<Scene>('templates')},
+ async list(){return (await rows<Scene>('templates')).filter(template=>!template.imageScene)},
  async get(id:string){const t=await one<Scene>('templates',id);if(!t)return;const {file,...template}=t;return {template,file:file?await download(file):undefined}},
  async add(t:LibraryTemplate,file?:Blob){const record={...t,file:file?await upload(file):undefined};await write([change('templates',record,true)])},
  async update(items:LibraryTemplate[]){await write(await Promise.all(items.map(async t=>{

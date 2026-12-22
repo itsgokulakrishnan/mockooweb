@@ -7,6 +7,7 @@ import {prepareArtwork} from '../artworks/import'
 import type {Artwork} from '../artworks/types'
 import {downloadBlob} from '../generator/zip'
 import {safePart} from '../generator/model'
+import SceneThumbnail from './SceneThumbnail'
 import {getScene,listScenes,importScene,deleteScene,saveScene,sceneFile} from './repository'
 import {bounds,newZone,frameRatio,placementCorners,planeRatio,proportional,pull,reframe,translate,valid,type Scene,type Zone,type Point} from './model'
 import {render} from './render'
@@ -21,15 +22,6 @@ export function MethodSwitch({image=false}:{image?:boolean}){
  <a href="#/generator" aria-current={!image?'page':undefined}><Layers size={15}/> PSD templates</a>
  <a href="#/image-generator" aria-current={image?'page':undefined}><Images size={15}/> Image-based Mockups</a>
  </nav>
-}
-function Thumbnail({scene}:{scene:Scene}){
- const [url,set]=useState('')
- useEffect(()=>{
- let live=true,src=''
- sceneFile(scene.thumbnail).then(blob=>{if(live){src=URL.createObjectURL(blob);set(src)}}).catch(()=>{if(live)set('missing')})
- return ()=>{live=false;if(src)URL.revokeObjectURL(src)}
- },[scene.thumbnail])
- return url==='missing'?<span>Image unavailable</span>:url?<img src={url} alt={scene.name}/>:null
 }
 export default function Scenes(props:Props){
  const {id,generator,search}=props
@@ -65,7 +57,7 @@ export default function Scenes(props:Props){
  {error&&<p role="alert">{error}</p>}
  <div className="scene-listbar"><h2>Scenes {items&&'('+filtered?.length+')'}</h2><label><Search size={15}/><input type="search" placeholder="Search scenes" value={q} onChange={e=>query(e.target.value)}/></label></div>
  <div className="scene-cards">{filtered?.map(s=><article key={s.id}>
- <a href={link+s.id}><div><Thumbnail scene={s}/></div><strong>{s.name}</strong><small>{s.width} × {s.height} px · {s.zones.length} {s.zones.length===1?'zone':'zones'}</small></a>
+ <a href={link+s.id}><div><SceneThumbnail scene={s}/></div><strong>{s.name}</strong><small>{s.width} × {s.height} px · {s.zones.length} {s.zones.length===1?'zone':'zones'}</small></a>
  <footer><a className="button secondary" href={link+s.id}>{generator?'Use scene':'Open Studio'}</a>
  {!generator&&<><a className="text-button" href={'#/image-generator/'+s.id}>Generate</a><button className="icon-button" aria-label={'Delete '+s.name} onClick={()=>discard(s)}><Trash2 size={15}/></button></>}</footer></article>)}</div>
  {!items&&!error&&<p>Loading scenes…</p>}{filtered?.length===0&&<div className="scene-empty"><Frame size={32}/><h2>{items?.length?'No matching scenes':'Your first scene starts with a room'}</h2><p>{items?.length?'Try another search.':'Upload a photograph to define the print area and adjust perspective.'}</p></div>}
