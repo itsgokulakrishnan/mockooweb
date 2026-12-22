@@ -5,9 +5,11 @@ import {selectedDriveFolder} from '../src/features/integrations/DriveFolderDialo
 import type {Account,Service} from '../src/features/integrations/service'
 
 it('explains when Google Picker closes without returning a folder',()=>{
- expect(()=>selectedDriveFolder({action:'cancel'},{PICKED:'picked',CANCEL:'cancel'})).toThrow(/action: cancel/)
- expect(()=>selectedDriveFolder({action:'picked',docs:[{id:'image',name:'art.png',mimeType:'image/png'}]},{PICKED:'picked',CANCEL:'cancel'})).toThrow(/selected item types: image\/png/)
- expect(selectedDriveFolder({action:'picked',docs:[{id:'folder',name:'Artworks',mimeType:'application/vnd.google-apps.folder'}]},{PICKED:'picked',CANCEL:'cancel'})).toEqual({id:'folder',name:'Artworks'})
+ const actions={LOADED:'loaded',PICKED:'picked',CANCEL:'cancel'}
+ expect(selectedDriveFolder({action:'loaded'},actions)).toBeNull()
+ expect(()=>selectedDriveFolder({action:'cancel'},actions)).toThrow(/action: cancel/)
+ expect(()=>selectedDriveFolder({action:'picked',docs:[{id:'image',name:'art.png',mimeType:'image/png'}]},actions)).toThrow(/selected item types: image\/png/)
+ expect(selectedDriveFolder({action:'picked',docs:[{id:'folder',name:'Artworks',mimeType:'application/vnd.google-apps.folder'}]},actions)).toEqual({id:'folder',name:'Artworks'})
 })
 
 it('keeps local preferences separate from verified stores and planned integrations',async()=>{

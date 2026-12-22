@@ -19,14 +19,15 @@ interface PickerBuilder{
 interface PickerModule{
  DocsView:new(view:string)=>PickerView
  ViewId:{FOLDERS:string}
- Action:{PICKED:string;CANCEL:string}
+ Action:{LOADED:string;PICKED:string;CANCEL:string}
  PickerBuilder:new()=>PickerBuilder
 }
 interface GoogleApi{load(name:string,options:{callback:()=>void;onerror:()=>void}):void}
 declare global{interface Window{gapi?:GoogleApi;google?:{picker?:PickerModule}}}
 
-export function selectedDriveFolder(data:{action:string;docs?:{id:string;name:string;mimeType:string}[]},actions:{PICKED:string;CANCEL:string}):DriveFolder{
+export function selectedDriveFolder(data:{action:string;docs?:{id:string;name:string;mimeType:string}[]},actions:{LOADED:string;PICKED:string;CANCEL:string}):DriveFolder|null{
  const docs=data.docs||[],action=data.action||'unknown'
+ if(action===actions.LOADED)return null
  if(action===actions.CANCEL)throw Error(`Google Picker closed without returning a folder (action: ${action}).`)
  const folder=docs.find(item=>item.mimeType==='application/vnd.google-apps.folder')
  if(action!==actions.PICKED||!folder){
@@ -69,7 +70,9 @@ export default function DriveFolderDialog({purpose,onChoose,onClose,selectionLim
      const view=new picker.DocsView(picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder')
      pickerUI=new picker.PickerBuilder().addView(view).setOAuthToken(credentials.accessToken).setDeveloperKey(credentials.apiKey).setAppId(credentials.projectNumber).setOrigin(location.origin).setCallback(data=>{
       try{
-       setFolder(selectedDriveFolder(data,picker.Action));setFiles([]);select(new Set());resolve()
+       const selectedFolder=selectedDriveFolder(data,picker.Action)
+       if(!selectedFolder)return
+       setFolder(selectedFolder);setFiles([]);select(new Set());resolve()
       }catch(error){reject(error)}
      }).build()
      pickerUI.setVisible(true)
