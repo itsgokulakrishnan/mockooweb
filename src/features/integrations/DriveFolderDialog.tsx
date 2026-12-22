@@ -25,6 +25,17 @@ interface PickerModule{
 interface GoogleApi{load(name:string,options:{callback:()=>void;onerror:()=>void}):void}
 declare global{interface Window{gapi?:GoogleApi;google?:{picker?:PickerModule}}}
 
+export function selectedDriveFolder(data:{action:string;docs?:{id:string;name:string;mimeType:string}[]},actions:{PICKED:string;CANCEL:string}):DriveFolder{
+ const docs=data.docs||[],action=data.action||'unknown'
+ if(action===actions.CANCEL)throw Error(`Google Picker closed without returning a folder (action: ${action}).`)
+ const folder=docs.find(item=>item.mimeType==='application/vnd.google-apps.folder')
+ if(action!==actions.PICKED||!folder){
+  const types=[...new Set(docs.map(item=>item.mimeType||'unknown'))].join(', ')||'none'
+  throw Error(`Google Picker returned no folder (action: ${action}; selected item types: ${types}).`)
+ }
+ return {id:folder.id,name:folder.name}
+}
+
 const pickerScript='https://apis.google.com/js/api.js'
 let pickerModule:Promise<PickerModule>|undefined
 function loadPicker(){
@@ -57,10 +68,9 @@ export default function DriveFolderDialog({purpose,onChoose,onClose,selectionLim
      controller.signal.addEventListener('abort',abortPicker,{once:true})
      const view=new picker.DocsView(picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder')
      pickerUI=new picker.PickerBuilder().addView(view).setOAuthToken(credentials.accessToken).setDeveloperKey(credentials.apiKey).setAppId(credentials.projectNumber).setOrigin(location.origin).setCallback(data=>{
-      if(data.action===picker.Action.CANCEL){resolve();return}
-      const selectedFolder=data.docs?.find(item=>item.mimeType==='application/vnd.google-apps.folder')
-      if(data.action!==picker.Action.PICKED||!selectedFolder){reject(Error('Select a Google Drive folder.'));return}
-      setFolder({id:selectedFolder.id,name:selectedFolder.name});setFiles([]);select(new Set());resolve()
+      try{
+       setFolder(selectedDriveFolder(data,picker.Action));setFiles([]);select(new Set());resolve()
+      }catch(error){reject(error)}
      }).build()
      pickerUI.setVisible(true)
     })
