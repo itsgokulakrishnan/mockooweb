@@ -68,9 +68,9 @@ describe('Template Studio workflow',()=>{
   fireEvent.change(screen.getByLabelText('Output width'),{target:{value:'2000'}});expect((screen.getByLabelText('Output height') as HTMLInputElement).value).toBe('1500');
   await user.selectOptions(screen.getByLabelText('Output format'),'JPEG');expect((screen.getByLabelText('Output quality') as HTMLInputElement).disabled).toBe(false);
  });
- it('accepts artwork larger than 10 MB up to the artwork library limit',async()=>{
+ it('accepts artwork above the old Studio limits when within Artwork Library limits',async()=>{
   const OriginalImage=globalThis.Image;
-  class DecodableImage{naturalWidth=100;naturalHeight=100;onload:(()=>void)|null=null;onerror:(()=>void)|null=null;set src(_:string){queueMicrotask(()=>this.onload?.())}}
+  class DecodableImage{naturalWidth=8000;naturalHeight=8000;onload:(()=>void)|null=null;onerror:(()=>void)|null=null;set src(_:string){queueMicrotask(()=>this.onload?.())}}
   vi.stubGlobal('Image',DecodableImage);
   try{
    await setup();const file=new File(['png'],'large.png',{type:'image/png'});
@@ -78,6 +78,12 @@ describe('Template Studio workflow',()=>{
    fireEvent.change(screen.getByLabelText('Upload artwork to place'),{target:{files:[file]}});
    expect(await screen.findByAltText('Uploaded artwork to place')).toBeTruthy();
   }finally{vi.stubGlobal('Image',OriginalImage)}
+ });
+ it('reselects the sole smart object when reopening an already-detected PSD',async()=>{
+  const document:StudioDocument={source:'photopea',layers:[{id:'0.1',name:'Poster Art',kind:'smart-object',visible:true,editableVisibility:true,bounds:{x:20,y:20,width:40,height:50},contentSize:{width:400,height:500}}]}
+  await templateRepository.add({...sampleTemplates[0],id:'uploaded',name:'Uploaded PSD',sample:false,scene:null,smartObjectCount:1,detection:'complete',studioDocument:document,smartObjects:[{id:'0.1',name:'Poster Art',layerPath:['0','1'],width:400,height:500,replacementMode:'fill'}]},new Blob(['source']));
+  await setup('uploaded')
+  expect((screen.getByLabelText('Replace Poster Art') as HTMLInputElement).checked).toBe(true)
  });
 });
 describe('Configuration and rendering boundaries',()=>{
