@@ -1,7 +1,7 @@
 import {render,screen,fireEvent,within,waitFor} from '@testing-library/react'
 import {it,expect,vi} from 'vitest'
 import Integrations from '../src/features/integrations/Integrations'
-import {selectedDriveArtworks,selectedDriveFolder} from '../src/features/integrations/DriveFolderDialog'
+import {mergeDriveArtworks,selectedDriveArtworks,selectedDriveFolder} from '../src/features/integrations/DriveFolderDialog'
 import type {Account,Service} from '../src/features/integrations/service'
 
 it('explains when Google Picker closes without returning a folder',()=>{
@@ -22,6 +22,15 @@ it('keeps only supported files selected directly in Google Picker',()=>{
   {id:'jpg',name:'rose.jpg',mimeType:'image/jpeg',size:1024,modifiedTime:'',path:'Floral',format:'JPEG'},
   {id:'webp',name:'leaf.webp',mimeType:'application/octet-stream',size:0,modifiedTime:'',path:'Floral',format:'WebP'}
  ])
+})
+
+it('accumulates separately selected Drive artworks without duplicates',()=>{
+ const folder={id:'folder',name:'Floral'}
+ const [first,second]=selectedDriveArtworks([
+  {id:'first',name:'rose.jpg',mimeType:'image/jpeg'},
+  {id:'second',name:'leaf.png',mimeType:'image/png'}
+ ],folder)
+ expect(mergeDriveArtworks([first],[second,first])).toEqual([first,second])
 })
 
 it('keeps local preferences separate from verified stores and planned integrations',async()=>{

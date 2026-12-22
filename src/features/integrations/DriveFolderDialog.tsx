@@ -57,6 +57,12 @@ export function selectedDriveArtworks(docs:PickerDocument[],folder:DriveFolder):
  })
 }
 
+export function mergeDriveArtworks(current:DriveArtwork[],added:DriveArtwork[]):DriveArtwork[]{
+ const merged=new Map(current.map(file=>[file.id,file]))
+ for(const file of added)merged.set(file.id,file)
+ return [...merged.values()]
+}
+
 const pickerScript='https://apis.google.com/js/api.js'
 let pickerModule:Promise<PickerModule>|undefined
 function loadPicker(){
@@ -104,7 +110,15 @@ export default function DriveFolderDialog({purpose,onChoose,onClose,selectionLim
         if(data.action!==picker.Action.PICKED)throw Error(`Google Picker returned no artwork selection (action: ${data.action||'unknown'}).`)
         const selectedFiles=selectedDriveArtworks(data.docs||[],folder!)
         if(!selectedFiles.length)throw Error(`Google Picker returned no supported image files (action: ${data.action}; selected item types: ${[...new Set((data.docs||[]).map(item=>item.mimeType||'unknown'))].join(', ')||'none'}).`)
-        setFiles(selectedFiles);select(new Set(selectedFiles.slice(0,selectionLimit||selectedFiles.length).map(file=>file.id)))
+        setFiles(current=>mergeDriveArtworks(current,selectedFiles))
+        select(current=>{
+         const next=new Set(current)
+         for(const file of selectedFiles){
+          if(selectionLimit&&next.size>=selectionLimit)break
+          next.add(file.id)
+         }
+         return next
+        })
        }
        resolve()
       }catch(error){reject(error)}
@@ -128,8 +142,9 @@ export default function DriveFolderDialog({purpose,onChoose,onClose,selectionLim
   {folder&&<p className="drive-selected-folder"><Folder size={15}/><strong>{folder.name}</strong></p>}
   {purpose==='import'&&folder&&<><label className="drive-recursive"><input type="checkbox" checked={recursive} disabled={busy} onChange={e=>{setRecursive(e.target.checked);setFiles([]);select(new Set())}}/>Allow selecting images from subfolders</label>
    {selectionLimit&&<p>First-run pilot: select exactly {selectionLimit} artworks before generating mockups.</p>}
-   <button className="button secondary" onClick={()=>void openPicker('artworks')} disabled={busy}><Folder size={15}/>{files.length?'Choose different artworks in Google Drive':'Choose artwork files in Google Drive'}</button>
-   {busy?<p role="status"><LoaderCircle size={14} className="spin"/> Waiting for Google Picker…</p>:files.length?<><div className="br"><span>{chosen.length} of {files.length} selected</span><button onClick={()=>select(selectionLimit?chosen.length===selectionLimit?new Set():new Set(files.slice(0,selectionLimit).map(file=>file.id)):chosen.length===files.length?new Set():new Set(files.map(file=>file.id)))}>{selectionLimit?chosen.length===selectionLimit?'Clear selection':'Select '+selectionLimit:chosen.length===files.length?'Clear selection':'Select all'}</button></div><div className="drive-file-list">{files.map(file=><label key={file.id}><input type="checkbox" checked={selected.has(file.id)} disabled={!selected.has(file.id)&&!!selectionLimit&&selected.size>=selectionLimit} onChange={()=>select(current=>{const next=new Set(current);next.has(file.id)?next.delete(file.id):next.add(file.id);return next})}/><span><strong>{file.name}</strong><small>{file.path||folder.name} · {file.format} · {file.size?`${Math.max(1,Math.round(file.size/1024))} KB`:'size unknown'}</small></span><Check size={14}/></label>)}</div></>:<p>Choose JPG, PNG, or WebP files from the selected folder in Google Picker.</p>}
+   <button className="button secondary" onClick={()=>void openPicker('artworks')} disabled={busy}><Folder size={15}/>{files.length?'Add more artwork files from Google Drive':'Choose artwork files in Google Drive'}</button>
+   {busy?<p role="status"><LoaderCircle size={14} className="spin"/> Waiting for Google Picker…</p>:files.length?<><div className="br"><span>{chosen.length} of {files.length} selected</span><button onClick={()=>select(selectionLimit?chosen.length===selectionLimit?new Set():new Set(files.slice(0,selectionLimit).map(file=>file.id)):chosen.length===files.length?new Set():new Set(files.map(file=>file.id)))}>{selectionLimit?chosen.length===selectionLimit?'Clear selection':'Select '+Math.min(selectionLimit,files.length):chosen.length===files.length?'Clear selection':'Select all'}</button></div><div className="drive-file-list">{files.map(file=><label key={file.id}><input type="checkbox" checked={selected.has(file.id)} disabled={!selected.has(file.id)&&!!selectionLimit&&selected.size>=selectionLimit} onChange={()=>select(current=>{const next=new Set(current);next.has(file.id)?next.delete(file.id):next.add(file.id);return next})}/><span><strong>{file.name}</strong><small>{file.path||folder.name} · {file.format} · {file.size?`${Math.max(1,Math.round(file.size/1024))} KB`:'size unknown'}</small></span><Check size={14}/></label>)}</div></>:<p>Choose JPG, PNG, or WebP files from the selected folder in Google Picker.</p>}
+   {selectionLimit&&chosen.length<selectionLimit&&<p role="status">Select {selectionLimit-chosen.length} more artwork{selectionLimit-chosen.length===1?'':'s'} to enable Import.</p>}
   </>}
   <footer><button className="button secondary" onClick={onClose}>Cancel</button><button className="button primary" disabled={!folder||busy||(purpose==='import'&&(!chosen.length||!!selectionLimit&&chosen.length!==selectionLimit))} onClick={()=>onChoose(folder!,purpose==='import'?chosen:undefined)}>{purpose==='import'?<><CloudDownload size={15}/>Import {chosen.length} artwork{chosen.length===1?'':'s'}</>:'Use this folder'}</button></footer>
  </dialog>
