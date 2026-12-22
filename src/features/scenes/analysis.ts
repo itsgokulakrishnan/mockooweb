@@ -253,5 +253,5 @@ export function automatic(a:Analysis,option:Option):Partial<Zone>{
  shadow:inset?0:Math.round(12+contrast*36+intensity*12),blur:Math.round(1+4*(1-contrast)+.25/size),
  offset:inset?0:Math.round(clamp(.7+contrast*4+.17/size,1,10)),angle,
  light:Math.round(90+12*reference),ambient:Math.round(20+contrast*28),warmth:Math.round(warmth*100),
- thickness:inset?0:2,occlusion:a.depth,glass:0,auto:true}
+ thickness:inset?0:2,occlusion:a.depth,glass:inset?8:12,auto:true}
 }

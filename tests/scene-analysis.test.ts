@@ -27,12 +27,13 @@ it('keeps the foreground out of wall placements and respects print proportions',
  expect(b.w*4/3/b.h).toBeCloseTo(1.5)
 })
 it('directs shadows away from the brighter side of the room',()=>{
- const angles=[false,true].map(reverse=>{
+ const placements=[false,true].map(reverse=>{
  const {analysis}=room(reverse)
- return automatic(analysis,recommend(analysis,4/3,1)[0]).angle!
+ return automatic(analysis,recommend(analysis,4/3,1)[0])
  })
- expect(angles[0]).toBeLessThan(90)
- expect(angles[1]).toBeGreaterThan(90)
+ expect(placements[0].angle).toBeLessThan(90)
+ expect(placements[1].angle).toBeGreaterThan(90)
+ expect(placements.every(placement=>placement.glass&&placement.thickness)).toBe(true)
 })
 
 it('uses the placement area to sample broad lighting without copying artwork textures',()=>{

@@ -377,7 +377,7 @@ function Studio({initial,generator,notice,dirty,search}:Props&{initial:Scene}){
  {slider('Artwork Y','panY',100,-100)}
  <button className="text-button" onClick={()=>update({zoom:100,panX:0,panY:0})}>Reset crop</button></>}
  </section>
- <section><h2>Frame &amp; mat</h2><label>Frame style<select value={z.frame} onChange={e=>update({frame:e.target.value as Zone['frame'],border:z.border||3,...(e.target.value==='None'?{mat:0,glass:0}:{})})}>{['None','Oak','Walnut','Black','White'].map(name=><option value={name} key={name}>{name==='Oak'?'Natural wood':name==='None'?'Frameless':name}</option>)}</select></label>
+ <section><h2>Frame &amp; mat</h2><label>Frame style<select value={z.frame} onChange={e=>update({frame:e.target.value as Zone['frame'],border:z.border||3,...(e.target.value==='None'?{mat:0,glass:0}:z.frame==='None'?{glass:12}:{})})}>{['None','Oak','Walnut','Black','White'].map(name=><option value={name} key={name}>{name==='Oak'?'Natural wood':name==='None'?'Frameless':name}</option>)}</select></label>
  {z.frame!=='None'&&slider('Frame width','border',12)}{slider('Mat width','mat',25)}
  {slider(z.frame==='None'?'Canvas thickness':'Frame depth','thickness',8)}
  {slider('Glass reflection','glass',50)}</section>

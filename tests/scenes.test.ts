@@ -26,6 +26,8 @@ it('keeps moved and resized zones on the photograph',()=>{
 
 it('keeps the mat opening at the original print ratio in either orientation',()=>{
  const zone=newZone(1600,900)
+ expect(zone.thickness).toBeGreaterThan(0)
+ expect(zone.glass).toBeGreaterThan(0)
  for(const ratio of [.45,1,2.75]){
  const r=frameRatio(zone,ratio)
  const w=Math.max(1,r),h=Math.max(1,1/r)

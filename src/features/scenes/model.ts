@@ -26,7 +26,7 @@ export function newZone(width:number,height:number,index=0):Zone{
  const w=Math.min(.32,.54*height/width*.75),h=w*width/height/.75
  const x=clamp((1-w)/2+index*.04,0,1-w),y=clamp(.44-h/2+index*.04,0,1-h)
  return {id:crypto.randomUUID(),artworkId:'',fit:'Contain',frame:'Black',border:3,mat:4,
- shadow:32,blur:4,offset:2,light:100,ambient:12,
+ shadow:32,blur:4,offset:2,light:100,ambient:12,thickness:2,glass:12,
  corners:[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}]}
 }
 export function valid(points:Point[]){
