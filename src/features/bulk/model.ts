@@ -8,23 +8,14 @@ export type JobStatus='pending'|'processing'|'complete'|'failed'|'cancelled';
 export interface BulkJob {id:string;key:string;artworkId:string;templateId:string;status:JobStatus;stage:string;percent:number|null;error?:string;outputId?:string}
 export interface BulkDraft {version:1;artworkIds:string[];templateIds:string[];excluded:string[];settings:ExportSettings;destination:string;collectionId:string;groupBy:'artwork'|'product';jobs:BulkJob[];batchId:string;status:'draft'|'running'|'paused'|'finished'|'cancelled';driveMode?:boolean;driveOutputFolder?:{id:string;name:string}}
 export function pairId(artworkId:string,templateId:string){return JSON.stringify([artworkId,templateId])}
-export function drivePilotReady(artworks:Artwork[],templates:LibraryTemplate[],jobs:BulkJob[]){
- if(artworks.length!==2||templates.length!==5||jobs.length!==10)return false
- const expected=new Set(artworks.flatMap(artwork=>templates.map(template=>pairId(artwork.id,template.id))))
- const actual=new Set(jobs.map(job=>pairId(job.artworkId,job.templateId)))
- return expected.size===10&&actual.size===10&&[...expected].every(id=>actual.has(id))
-}
 export function driveBatchReady(artworks:Artwork[],templates:LibraryTemplate[],jobs:BulkJob[]){
  if(!artworks.length||templates.length!==5||jobs.length!==artworks.length*5)return false
  const expected=new Set(artworks.flatMap(artwork=>templates.map(template=>pairId(artwork.id,template.id))))
  const actual=new Set(jobs.map(job=>pairId(job.artworkId,job.templateId)))
  return expected.size===artworks.length*5&&actual.size===expected.size&&[...expected].every(id=>actual.has(id))
 }
-export function driveArtworkSelection(current:string[],imported:string[],pilotComplete:boolean){
- return [...new Set([...(pilotComplete?current:[]),...imported])]
-}
-export function drivePilotCompleted(status:'finished'|'paused'|'cancelled',jobs:BulkJob[]){
- return status==='finished'&&jobs.length===10&&jobs.every(job=>job.status==='complete')
+export function driveArtworkSelection(current:string[],imported:string[]){
+ return [...new Set([...current,...imported])]
 }
 export function compatibility(artwork:Artwork,template:LibraryTemplate){
  if(template.status!=='Ready')return {allowed:false,estimated:false,reason:'Configure a ready template first.'};
