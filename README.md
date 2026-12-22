@@ -55,7 +55,8 @@ upload artwork in Mockup Generator. Follow the
 The Vercel deployment uses this same browser-only mode via `vercel.json`; data
 remains local to each visitor's browser. To deploy a shared workspace instead,
 configure the authenticated Supabase backend described below, deploy the Node
-API on a server host, and proxy `/api/data/` to it on the same origin.
+API on a server host, and proxy `/api/data/` and `/api/integrations/` to it on
+the same origin.
 
 To test in an isolated Chrome profile with database requests blocked, run
 `MOCKOO_TEST_URL=http://127.0.0.1:5180 MOCKOO_BROWSER_ONLY=1 MOCKOO_OAK=1 node tests/live/workflow.cjs`.
@@ -105,7 +106,7 @@ A fresh library starts empty. Samples are optional during onboarding.
    Enable Google in Supabase Auth to use Google sign-in.
 4. Run `npm run build` and serve `dist/` over HTTPS. Start the API with
    `npm start` using runtime environment variables. It listens on loopback
-   port 3100 by default. Proxy `/api/data/` to it on the same host, preserving
+   port 3100 by default. Proxy `/api/data/` and `/api/integrations/` to it on the same host, preserving
    the Host, Origin and Authorization headers and the complete request path.
    Allow enough proxy body size for uploads. Both Vite servers also mount the API for local testing.
 5. The API runs SQL files in `supabase/migrations/` on first authenticated
@@ -141,12 +142,42 @@ See the [Photopea workflow](src/features/studio/README.md). Shopify sync and
 publishing require a connected provider service. Stored preferences alone
 do not establish a connection.
 
+## Google Drive batch generation
+
+The Drive integration uses a server-side OAuth client and stores refresh tokens
+as AES-256-GCM ciphertext in a workspace-protected database table. Configure
+`GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`,
+`GOOGLE_DRIVE_REDIRECT_URI`, and a private 64-character hex
+`GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY` on the API server. Enable the Google Picker
+API and Drive API in the same Google Cloud project, then configure
+`GOOGLE_PICKER_API_KEY` and numeric `GOOGLE_CLOUD_PROJECT_NUMBER`. Set
+`VITE_INTEGRATIONS_API=true` at frontend build time. Register the exact redirect
+URI in the OAuth client. For a production deployment, use an HTTPS redirect
+URI. For Vite development, the redirect URI must use the Vite origin (usually
+port 5173); the sample `:3100` value is for `npm start`.
+
+OAuth requests only the `drive.file` scope plus account identity. Google Picker grants access to
+folders explicitly selected by the user. Picker access tokens are returned
+only for in-memory Picker use; refresh tokens stay on the server. Mockoo's
+Drive API only reads selected source files and creates generated output
+folders/files. It has no endpoint to edit or delete Drive originals.
+
+In Bulk Generator, choose a source folder in Google Picker, optionally include
+its subfolders, and import JPG, PNG, or WebP originals. Bulk generation first
+requires exactly two artworks and five compatible PSD templates (ten real
+renders); larger batches stay locked until all ten pilot outputs complete.
+Drive-imported artwork batches continue to require five different compatible
+PSD templates per artwork.
+Choose an output folder to export generated files, grouped by each source
+artwork's original filename. ZIP download remains available independently.
+
 ## Checks
 
 ```sh
 npm run build
 npm test -- --maxWorkers=2
 npm run test:db
+node --test tests/google-drive.test.mjs
 ```
 
 The database test uses a temporary PostgreSQL directory and checks role

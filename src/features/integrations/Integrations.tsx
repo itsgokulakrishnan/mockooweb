@@ -98,7 +98,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
  {accounts.map(a=><button key={a.id} className="in-account" onClick={()=>setup(p,a)}>{a.label}<span>{a.status==='expired'?'Reconnect':'Manage'}</span></button>)}
  <footer>{s===null?<button className="button secondary" onClick={()=>reload(n=>n+1)}>Retry</button>:<>
  {(p.id!=='photopea'||s?.enabled)&&(!accounts.length||p.id==='shopify')&&<button className="button secondary" disabled={!s||planned(p)} onClick={()=>setup(p)}><Plus size={14}/>{accounts.length?'Add store':'Connect'}</button>}
- <button disabled={!s} onClick={()=>setup(p,accounts[0])}><Settings2 size={15}/> {accounts.length?'Settings':'Configure'}</button></>}</footer></article>
+ <button hidden={p.id==='drive'&&!accounts.length} disabled={!s} onClick={()=>setup(p,accounts[0])}><Settings2 size={15}/> {accounts.length?'Settings':'Configure'}</button></>}</footer></article>
  })}</div></section>
  })}
  <div className="in-empty">No matching integrations. Try another search or filter.</div>
@@ -112,7 +112,7 @@ export default function Integrations({shopOnly=false,api=service,search=''}:{sho
  {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
  {account&&<div className="in-row in-manage"><button onClick={()=>execute('test')}>Test connection</button><button onClick={()=>execute('reconnect')}>Reconnect</button><button onClick={()=>ask(true)}>Disconnect</button></div>}
  {confirm?<><p>Disconnect {account?.label}? Existing library files will stay in Mockoo.</p><footer><button onClick={()=>ask(false)}>Cancel</button><button className="button secondary" onClick={()=>execute('disconnect')}>Confirm disconnect</button></footer></>:<footer>
- <button className={'button '+(account?'primary':'secondary')} onClick={()=>execute('configure')}>{account?'Save settings':'Save preferences'}</button>
+ {provider.id!=='drive'&&<button className={'button '+(account?'primary':'secondary')} onClick={()=>execute('configure')}>{account?'Save settings':'Save preferences'}</button>}
  {!account&&<button className="button primary" disabled={!state?.enabled} onClick={()=>execute('connect')}>{shop?'Connect store':'Connect'}</button>}</footer>}
  {busy&&<p role="status">Checking the service…</p>}</fieldset></>}
  </dialog></main>

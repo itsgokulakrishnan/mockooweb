@@ -32,6 +32,9 @@ test('workspace lifecycle, isolation and restart',async t=>{
  put('jobs','j',{status:'queued'}),put('stores','shop'),put('products','sku',{storeDomain:'shop'}),
  put('preferences','mockoo.settings.v1',{key:'mockoo.settings.v1',value:{name:'Studio'}}),put('user_preferences',owner+':private',{key:'private'}),put('integrations','drive',{key:'drive'}),
  put('drafts','one',{name:'First draft'}),put('drafts','two',{name:'Other draft'}))
+ const oauthState='a'.repeat(64)
+ await run((q,w)=>q('insert into drive_connections(workspace_id,encrypted_tokens,email) values($1,$2,$3)',[w,'encrypted','owner@example.com']))
+ await run((q,w)=>q('insert into drive_oauth_states(state_hash,workspace_id,user_id,origin) values($1,$2,$3,$4)',[oauthState,w,owner,'http://127.0.0.1:5173']))
  await save(put('jobs','j',{status:'complete'}))
  assert.deepEqual((await run(q=>overview(q,w,{days:7}))).stats,[1,1,1,0])
  for(const [table,n] of [['asset_links',3],['smart_objects',1],['render_history',2],['versions',2]]){
@@ -52,6 +55,13 @@ test('workspace lifecycle, isolation and restart',async t=>{
  await db.run(other,w,async q=>assert.deepEqual(await q('select * from user_preferences'),[]))
  await assert.rejects(db.run(other,w,q=>q("insert into drafts values($1,'bad','{}')",[w])))
  await db.transaction(q=>q("update mockoo.memberships set role='editor' where workspace_id=$1 and user_id=$2",[w,other]))
+ await db.run(other,w,async q=>{
+  assert.deepEqual(await q('select workspace_id from drive_connections'),[])
+  assert.deepEqual(await q('select state_hash from drive_oauth_states'),[])
+ })
+ await assert.rejects(run(q=>list(q,w,{table:'drive_connections'})),/Invalid resource/)
+ assert.equal((await db.transaction(q=>q('select * from mockoo.consume_drive_oauth_state($1)',[oauthState]))).length,1)
+ assert.equal((await db.transaction(q=>q('select * from mockoo.consume_drive_oauth_state($1)',[oauthState]))).length,0)
  await db.run(other,w,(q,w,r)=>write(q,w,r,[put('drafts','editor')]))
  await assert.rejects(db.run(other,w,(q,w,r)=>write(q,w,r,[put('integrations','drive',{key:'drive'})])))
  await save({table:'projects',id:'p'},{table:'templates',id:'t'},{table:'artworks',id:'a'})

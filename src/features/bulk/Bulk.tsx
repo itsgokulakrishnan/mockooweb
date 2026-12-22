@@ -2,7 +2,7 @@ import {workspace} from '../../persistence/client'
 import {state as localStorage} from '../../persistence/state'
 import {read as preferences} from '../settings/preferences'
 import {useState,useEffect,useMemo,useRef} from 'react'
-import {Layers,Images,Play,Upload,Eye,ShoppingBag,X} from 'lucide-react'
+import {Layers,Images,Play,Upload,Eye,ShoppingBag,X,CloudDownload,CloudUpload} from 'lucide-react'
 import {artworkRepository as ar,DuplicateArtworkError} from '../artworks/repository'
 import {prepareArtwork} from '../artworks/import'
 import {shopifyArtworkConnector as store} from '../artworks/shopify'
@@ -14,28 +14,37 @@ import TemplateThumbnail from '../templates/TemplateThumbnail'
 import {generatorRepository as repo} from '../generator/repository'
 import {defaultExport,generatorConfig,type GeneratedMockup,type Project,type ExportSettings} from '../generator/model'
 import {renderMockup,blobDataUrl} from '../generator/render'
-import {offlineRenderer as renderer} from '../studio/renderer'
+import {photopeaRenderer,type PsdRenderer} from '../studio/renderer'
 import StudioPreview from '../studio/StudioPreview'
 import {getStudioDocument} from '../studio/model'
 import {runBatch,type BatchControl} from './runner'
-import {bulkFilename,compatibility,pairId,planBatch,renderSettings,restoreDraft,validateBulkSettings,type BulkDraft,type BulkJob} from './model'
+import {bulkFilename,compatibility,driveArtworkSelection,driveBatchReady,drivePilotCompleted,drivePilotReady,pairId,planBatch,renderSettings,restoreDraft,validateBulkSettings,type BulkDraft,type BulkJob} from './model'
+import {bytesOf} from '../../persistence/files'
+import {downloadDriveArtwork,uploadDriveMockup,type DriveArtwork,type DriveFolder} from '../integrations/drive'
+import DriveFolderDialog from '../integrations/DriveFolderDialog'
+import {providers,service} from '../integrations/service'
 import BulkPicker from './BulkPicker'
 import Results from './Results'
 import './bulk.css'
 
 import type {Project as Workspace} from '../generator/model'
 const initial:BulkDraft={version:1,artworkIds:[],templateIds:[],excluded:[],settings:defaultExport,destination:'',collectionId:'',groupBy:'artwork',jobs:[],batchId:'',status:'draft'}
-export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key:string;assignments:Record<string,string[]>}}={}){
+const driveProvider=providers.find(provider=>provider.id==='drive')!
+export default function Bulk({project,catalog,renderer=photopeaRenderer}:{project?:Workspace;catalog?:{key:string;assignments:Record<string,string[]>};renderer?:PsdRenderer}={}){
  const empty={...initial,settings:preferences().output,destination:preferences().project}
  const key=catalog?.key||(project?'batch-'+project.id:'mockoo.bulk.v1')
  const [all,setAll]=useState<Artwork[]>([]),[library,setLibrary]=useState<LibraryTemplate[]>([]),[projects,setProjects]=useState<Project[]>([]),[groups,setGroups]=useState<AssetGroup[]>([]),[outputs,setOutputs]=useState<GeneratedMockup[]>([])
  const [d,set]=useState(empty),[ready,init]=useState(false),[error,report]=useState(''),[busy,working]=useState(''),[page,turn]=useState(0)
+ const [driveDialog,setDriveDialog]=useState<'import'|'output'|null>(null),[driveExporting,setDriveExporting]=useState(false),[driveExportStatus,setDriveExportStatus]=useState(''),[driveExportFailures,setDriveExportFailures]=useState<string[]>([])
+ const [driveEnabled,setDriveEnabled]=useState(false),[driveConnected,setDriveConnected]=useState(false)
+ const [pilotComplete,setPilotComplete]=useState(false)
  const [picker,pick]=useState<'templates'|'artworks'|'shopify'|null>(null),[preview,show]=useState(-1),[url,image]=useState('')
  const control=useRef<BatchControl|null>(null),dialog=useRef<HTMLDialogElement>(null)
  useEffect(()=>{let live=true
  Promise.all([ar.list(),templateRepository.list(),repo.load()]).then(([a,t,g])=>{
  if(!live)return
  setAll(a.artworks);setGroups(a.groups);setLibrary(t);setProjects(g.projects.filter(p=>!p.archived));setOutputs(g.outputs);if(!g.projects.some(p=>p.id===empty.destination&&!p.archived))empty.destination=''
+ setPilotComplete(localStorage.getItem('mockoo.drive-pilot.v1')==='true')
  const saved=restoreDraft(localStorage.getItem(key))
  if(catalog){
  const artworkIds=Object.keys(catalog.assignments),templateIds=[...new Set(Object.values(catalog.assignments).flat())]
@@ -46,6 +55,7 @@ export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key
  }).catch(e=>report(String(e)))
  return ()=>{live=false;if(control.current)control.current.controller.abort()}
  },[])
+ useEffect(()=>{const controller=new AbortController();service.inspect(driveProvider,controller.signal).then(status=>{if(!controller.signal.aborted){setDriveEnabled(status.enabled);setDriveConnected(status.accounts.some(account=>account.status==='connected'))}}).catch(()=>{if(!controller.signal.aborted){setDriveEnabled(false);setDriveConnected(false)}});return()=>controller.abort()},[])
  useEffect(()=>{if(ready&&workspace?.role!=='viewer')try{localStorage.setItem(key,JSON.stringify(d))
  if(catalog&&d.jobs.length){
  const bySource=new Map<string,BulkJob[]>()
@@ -54,13 +64,14 @@ export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key
  }}catch{report('This batch could not be saved. Check your workspace access.')}},[ready,d])
  const arts=useMemo(()=>all.filter(a=>d.artworkIds.includes(a.id)),[all,d.artworkIds])
  const ts=useMemo(()=>library.filter(t=>d.templateIds.includes(t.id)),[library,d.templateIds])
+ const driveBatch=d.driveMode||!!d.driveOutputFolder||arts.some(artwork=>artwork.source==='google-drive')
  const s=d.settings
  const plan=useMemo(()=>planBatch(arts,ts,d.excluded,s,d.destination?outputs.filter(o=>o.projectId===d.destination):outputs),[arts,ts,d.excluded,s,outputs,d.destination])
  const prior=new Map(d.jobs.map(j=>[j.key,j]))
  const jobs:BulkJob[]=plan.map(j=>j.outputId?j:prior.get(j.key)?.status==='complete'?j:prior.get(j.key)||j)
  const ids=new Set(jobs.map(j=>j.outputId)),results=outputs.filter(o=>ids.has(o.id))
  const failures=jobs.filter(j=>j.status==='failed'),pending=jobs.filter(j=>j.status==='pending'),active=jobs.find(j=>j.status==='processing')
- const running=d.status==='running',locked=running||!!busy
+ const running=d.status==='running',locked=running||!!busy||driveExporting
  function edit(values:Partial<BulkDraft>){report('');turn(0);set(old=>({...old,status:'draft',jobs:[],batchId:'',...values}))}
  function settings(values:Partial<ExportSettings>){edit({settings:{...s,...values}})}
  const sample=jobs[preview],art=arts.find(a=>a.id===sample?.artworkId),scene=ts.find(t=>t.id===sample?.templateId)
@@ -75,8 +86,44 @@ export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key
  setAll((await ar.list()).artworks);edit({artworkIds:[...selected]});report(errors.join(' '))
  }catch(e){report(String(e))}finally{working('')}
  }
+ async function ingestDrive(files:DriveArtwork[]){
+ const imported=new Set<string>(),errors:string[]=[]
+ working('Importing from Google Drive…')
+ try{
+  for(const item of files)try{
+   const blob=await downloadDriveArtwork(item.id)
+   const file=new File([blob],item.name,{type:blob.type||item.mimeType})
+   const prepared=await prepareArtwork(file,(percent,stage)=>working(item.name+' · '+stage+' · '+percent+'%'))
+   prepared.artwork.source='google-drive'
+   const saved=await ar.put(prepared);imported.add(saved.id)
+  }catch(e){if(e instanceof DuplicateArtworkError)imported.add(e.artwork.id);else errors.push(item.name+': '+String(e))}
+  setAll((await ar.list()).artworks)
+  edit({artworkIds:driveArtworkSelection(d.artworkIds,[...imported],pilotComplete),driveMode:true})
+  report(errors.join('\n'))
+ }catch(e){report(String(e))}finally{working('')}
+ }
+ async function exportToDrive(){
+ if(!d.driveOutputFolder||driveExporting)return
+ setDriveExporting(true);setDriveExportFailures([]);setDriveExportStatus(`Exporting 0 of ${results.length} mockups…`)
+ const failed:string[]=[];let completed=0
+ try{
+  for(const output of results){
+   try{
+    const blob=await bytesOf(output.blob)
+    const originalName=(output.artworkFileName||output.artworkName).replace(/\.[^.]+$/,'')
+    await uploadDriveMockup(d.driveOutputFolder.id,originalName||output.artworkName,output.id,output.filename,blob)
+   }catch(e){failed.push(output.artworkName+' / '+output.filename+': '+(e instanceof Error?e.message:'Export failed.'))}
+   completed++
+   setDriveExportStatus(`Exporting ${completed} of ${results.length} mockups…`)
+  }
+  setDriveExportFailures(failed)
+  setDriveExportStatus(`${results.length-failed.length} exported · ${failed.length} failed. Failed uploads can be retried safely.`)
+ }finally{setDriveExporting(false)}
+ }
  async function start(retry=false){
  if(control.current)return
+ if(driveBatch&&!driveBatchReady(arts,ts,jobs))return report('Google Drive batches require exactly five different compatible PSD templates for every selected artwork.')
+ if(!pilotComplete&&!drivePilotReady(arts,ts,jobs))return report('Complete the first-run pilot with exactly 2 artworks × 5 different compatible PSD templates (10 mockups) before larger batches.')
  const errors=validateBulkSettings(s)
  if(errors.length)return report(errors.join(' '))
  if(!renderer.connected)return report('Photopea is disconnected. Your plan is saved to your workspace. No rendering jobs started.')
@@ -89,19 +136,21 @@ export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key
  const o=await renderMockup({artwork,template,config:generatorConfig(template),settings:renderSettings(s),batchId,index},renderer,progress,signal)
  return {...o,filename:bulkFilename(s,artwork,template,index),bulkKey:j.key,collectionIds:d.collectionId?[d.collectionId]:[]}
  },async(_,o)=>{const saved=await repo.saveOutputs([o],d.destination||null);setOutputs(old=>[...old,...saved.outputs])},jobs=>set(old=>({...old,jobs})),Math.min(preferences().limit,renderer.capacity||1))
- control.current=null;set(old=>({...old,...result}))
+ control.current=null;const pilotPassed=!pilotComplete&&drivePilotCompleted(result.status,result.jobs)
+ set(old=>({...old,...result}))
+ if(pilotPassed)try{localStorage.setItem('mockoo.drive-pilot.v1','true');setPilotComplete(true);report('Ten real mockups completed. Larger batches are now enabled.')}catch(e){report('Ten mockups completed, but the pilot approval could not be saved: '+String(e))}
  if(result.status==='finished'&&preferences().notify)window.dispatchEvent(new CustomEvent('mockoo-batch',{detail:result.jobs.filter(j=>j.status==='complete').length+' completed · '+result.jobs.filter(j=>j.status==='failed').length+' failed'}))
  }
  if(!ready)return <main>{error||'Loading batch…'}</main>
- const action=<button className="button primary" disabled={locked||!pending.length} onClick={()=>start()}><Play size={15}/>{d.status==='paused'?'Resume':'Start Bulk Generation'}</button>
+ const action=<button className="button primary" disabled={locked||!pending.length} onClick={()=>start()}><Play size={15}/>{d.status==='paused'?'Resume':!pilotComplete?'Start 10-mockup pilot':'Start Bulk Generation'}</button>
  return <main className="bulk">
- <div className="br"><div><h1>Bulk Generator</h1><p>Pair artworks with PSD templates and export them in one batch.</p></div><button disabled={locked} hidden={!!catalog} onClick={()=>edit(empty)}>Clear batch</button>{action}</div>
+ <div className="br"><div><h1>Bulk Generator</h1><p>Pair artworks with PSD templates and export them in one batch.</p></div><button disabled={locked} hidden={!!catalog} onClick={()=>edit({...empty,driveMode:false,driveOutputFolder:undefined})}>Clear batch</button>{action}</div>
  {error&&<p role="alert">{error}</p>}
  <fieldset disabled={locked}>
  <div hidden={!!catalog}><div className="bsources">
  {([false,true]).map(isT=>{const items=isT?ts:arts;return <section key={String(isT)}><div className="br">{isT?<Layers/>:<Images/>}<h2>{isT?'Templates':'Artworks'} · {items.length}</h2><button className="button secondary" onClick={()=>pick(isT?'templates':'artworks')}>{isT?'Choose templates':'Artwork Library'}</button></div>
  <div className="bstrip">{items.slice(0,5).map(x=><button key={x.id} title={x.name} onClick={()=>pick(isT?'templates':'artworks')}>{'hash' in x?<ArtworkImage artwork={x}/>:<TemplateThumbnail template={x}/>}</button>)}<button onClick={()=>pick(isT?'templates':'artworks')}>+{items.length>5?items.length-5:''}</button></div>
- {isT?<p>Ready templates only · Sample scenes support layout previews.</p>:<div className="br"><label><Upload size={14}/> Upload files<input hidden multiple type="file" accept=".png,.jpg,.jpeg,.webp" onChange={e=>{void ingest(Array.from(e.target.files||[]));e.target.value=''}}/></label><button onClick={()=>store.connected?ingest():pick('shopify')}><ShoppingBag size={14}/> Import from Shopify</button></div>}</section>})}
+ {isT?<p>Ready templates only · Sample scenes support layout previews.</p>:<div className="br"><label><Upload size={14}/> Upload files<input hidden multiple type="file" accept=".png,.jpg,.jpeg,.webp" onChange={e=>{void ingest(Array.from(e.target.files||[]));e.target.value=''}}/></label><button disabled={!driveEnabled} onClick={()=>driveConnected?setDriveDialog('import'):location.hash='/integrations'}><CloudDownload size={14}/>{driveConnected?'Import from Google Drive':'Connect Google Drive'}</button><button onClick={()=>store.connected?ingest():pick('shopify')}><ShoppingBag size={14}/> Import from Shopify</button></div>}</section>})}
  </div>
  </div>{busy}
  <section><div className="br"><h2>Generation matrix</h2><b>{jobs.length} expected mockups</b><button hidden={!!catalog} onClick={()=>edit({excluded:[]})}>Auto-match</button><button className="button secondary" disabled={!jobs.length} onClick={()=>show(0)}><Eye size={15}/> Preview samples</button></div>
@@ -116,17 +165,22 @@ export default function Bulk({project,catalog}:{project?:Workspace;catalog?:{key
  {s.format==='PNG'?<p>Lossless compression</p>:<><label>Compression<select value={[75,90,98].includes(s.quality)?s.quality:''} onChange={e=>settings({quality:Number(e.target.value)})}><option disabled value="">Custom</option><option value="75">Smaller files</option><option value="90">Balanced</option><option value="98">Highest quality</option></select></label><label>Quality · {s.quality}%<input type="range" min="1" max="100" value={s.quality} onChange={e=>settings({quality:+e.target.value})}/></label></>}
  <label>Project<select value={d.destination} onChange={async e=>{const id=e.target.value;if(id!=='new')return edit({destination:id});const name=prompt('New project name')?.trim();if(name)try{const {project}=await repo.saveOutputs([],null,name);if(project){setProjects([...projects,project]);edit({destination:project.id})}}catch(e){report(String(e))}}}><option value="">Generated Mockups</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}<option value="new">+ New project</option></select></label>
  <label>Collection<select value={d.collectionId} onChange={e=>edit({collectionId:e.target.value})}><option value="">None</option>{groups.filter(g=>g.kind==='collection').map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
- </div><label>Filename pattern<input value={s.pattern} onChange={e=>settings({pattern:e.target.value})}/></label>
+ </div><button className="button secondary" disabled={!driveEnabled} onClick={()=>driveConnected?setDriveDialog('output'):location.hash='/integrations'}><CloudUpload size={15}/>{d.driveOutputFolder?'Change Google Drive output folder':'Choose Google Drive output folder'}</button>{d.driveOutputFolder&&<p>Drive destination · {d.driveOutputFolder.name}</p>}{!driveEnabled&&<p>Configure the Google Drive integration and Picker API on the server to enable Drive import/export.</p>}<label>Filename pattern<input value={s.pattern} onChange={e=>settings({pattern:e.target.value})}/></label>
  <p>{'{product} · {sku} · {artwork} · {template} · {index}'} — A sequence number keeps filenames distinct.</p></section>
  </fieldset>
  <section><div className="br"><h2>Batch progress · {d.status}</h2>{running?<button onClick={()=>{control.current!.pause=true;report('Pausing after this image')}}>Pause</button>:action}
  {(running||d.status==='paused')&&<button onClick={()=>running?control.current?.controller.abort():set({...d,status:'cancelled',jobs:jobs.map(j=>j.status==='pending'?{...j,status:'cancelled'}:j)})}>Cancel</button>}
  {jobs.some(j=>['failed','cancelled'].includes(j.status))&&<button disabled={locked} onClick={()=>start(true)}>Retry unfinished</button>}</div>
  <progress max={jobs.length||1} value={results.length}/><p>{results.length} completed · {pending.length} pending · {failures.length} failed · {jobs.filter(j=>j.status==='cancelled').length} cancelled {active&&active.stage+' '+(active.percent??'')}</p>
+ {driveBatch&&<p role="status">Google Drive batches always generate five compatible mockups per artwork.</p>}
+ {!pilotComplete&&<p role="status">Pilot first: exactly two artworks and five compatible PSD templates must produce ten real mockups before larger batches are enabled.</p>}
+ {pilotComplete&&<p role="status">Ten-mockup pilot verified · larger batches enabled.</p>}
  {failures.map(j=><p key={j.id}>{arts.find(a=>a.id===j.artworkId)?.name} × {ts.find(t=>t.id===j.templateId)?.name} — {j.error}</p>)}
  <p>{!renderer.connected&&'Photopea disconnected · Planning and layout previews available. '}Keep this tab open during processing. Saved matches are reused in their original destinations.</p>
- {!catalog&&<Results key={results.length} outputs={results} disabled={locked}/>}</section>
+ {!catalog&&<Results key={results.length} outputs={results} disabled={locked} fixedGroupBy="artwork"/>}
+ {results.length>0&&<div className="drive-export"><button className="button secondary" disabled={locked||!driveConnected||!d.driveOutputFolder||!results.length} onClick={()=>void exportToDrive()}><CloudUpload size={15}/>Export results to Google Drive</button>{driveExportStatus&&<p role="status">{driveExportStatus}</p>}{driveExportFailures.map(item=><p role="alert" key={item}>{item}</p>)}</div>}</section>
  {picker&&<BulkPicker kind={picker} artworks={all} templates={library} selected={picker==='templates'?d.templateIds:d.artworkIds} onApply={ids=>{edit(picker==='templates'?{templateIds:ids}:{artworkIds:ids});pick(null)}} onClose={()=>pick(null)}/>}
+ {driveDialog&&<DriveFolderDialog purpose={driveDialog} selectionLimit={driveDialog==='import'&&!pilotComplete?2:undefined} onClose={()=>setDriveDialog(null)} onChoose={(folder:DriveFolder,files?:DriveArtwork[])=>{setDriveDialog(null);if(driveDialog==='output')edit({driveOutputFolder:{id:folder.id,name:folder.name}});else if(files)void ingestDrive(files)}}/>}
  {art&&scene&&<dialog className="bpreview" ref={dialog} onCancel={()=>show(-1)}><div className="br"><h2>{art.name} × {scene.name}</h2><button disabled={!preview} onClick={()=>show(preview-1)}>Previous</button>{preview+1}/{jobs.length}<button disabled={preview===jobs.length-1} onClick={()=>show(preview+1)}>Next</button><button aria-label="Close preview" onClick={()=>show(-1)}><X/></button></div><StudioPreview template={scene} document={getStudioDocument(scene)} config={{...generatorConfig(scene),artwork:url?{...art,dataUrl:url}:undefined}} resultUrl={null} onSelect={()=>{}} onError={report}/></dialog>}
  </main>
 }

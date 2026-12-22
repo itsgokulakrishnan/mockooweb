@@ -1,4 +1,4 @@
-export type ArtworkSource = 'manual' | 'shopify';
+export type ArtworkSource = 'manual' | 'shopify' | 'google-drive';
 export type ArtworkFormat = 'PNG' | 'JPEG' | 'WebP' | 'SVG';
 export interface Artwork {
  revisionFile?:string;

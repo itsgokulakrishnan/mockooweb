@@ -3,6 +3,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises'
 import {resolve} from 'node:path'
 import {connect} from './db.mjs'
 import {list,write,file,overview} from './store.mjs'
+import {handleGoogleDrive} from './google-drive.mjs'
 const local='00000000-0000-4000-8000-000000000001'
 // Without an identity provider, keep each loopback installation separate.
 async function installation(dir){
@@ -26,11 +27,21 @@ export function api(env,dev=false){
  return {cloud,db,actor}
  }
  async function middleware(req,res,next){
- if(!req.url.startsWith('/api/data/'))return next()
+ const drive=/^\/api\/integrations\/drive(?:\/|\?|$)/.test(req.url)
+ if(!req.url.startsWith('/api/data/')&&!drive)return next()
  res.setHeader('Cache-Control','no-store')
  res.setHeader('Content-Type','application/json')
  res.setHeader('X-Content-Type-Options','nosniff')
  try{
+ if(drive){
+  const {cloud,db,actor}=await(pending??=init().catch(error=>{
+   pending=undefined
+   console.error('Workspace initialization failed',error.code||'configuration',error.message.replace(/postgres(?:ql)?:\/\/\S+/g,'[redacted]'))
+   throw Error('Could not initialize workspace storage. Check database configuration and server logs.')
+  }))
+  await handleGoogleDrive(req,res,{env,db,cloud,actor,hosted})
+  return
+ }
  const path=req.url.slice(10)
  if(!hosted&&(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||!/^((127\.0\.0\.1|localhost)(:\d+)?)$/.test(req.headers.host)))throw Error('Local access only')
  if(req.method!=='POST'||req.headers['x-mockoo-request']!=='database'||(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host))throw Error('Invalid request origin')

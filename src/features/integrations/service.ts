@@ -1,10 +1,12 @@
 import {browserOnly} from '../../persistence/mode'
 import {state as localStorage} from '../../persistence/state'
+import {workspace} from '../../persistence/client'
+import {token} from '../../persistence/supabase'
 export const providers = [
  {id:'shopify',name:'Shopify',category:'Commerce',description:'Import products and artwork, then publish approved mockups to product galleries.',options:['Import product artwork','Sync new products','Enable publishing after review']},
  {id:'photopea',name:'Photopea',category:'Rendering',description:'Process PSD templates and replace smart objects while preserving layer effects.',options:['Inspect layers on upload','Use for batch rendering']},
  {id:'photoshop',name:'Adobe Photoshop',category:'Rendering',description:'Use Photoshop as an alternative rendering engine for layered PSD mockups.',options:['Use as default renderer','Preserve embedded profiles']},
- {id:'drive',name:'Google Drive',category:'File import',description:'Bring artwork and PSD templates into your libraries from Drive folders.',options:['Import artworks','Import PSD templates']},
+ {id:'drive',name:'Google Drive',category:'File import',description:'Import original artwork from selected folders and export generated mockups to Drive.',options:[]},
  {id:'dropbox',name:'Dropbox',category:'File import',description:'Import original artwork and PSD files from shared Dropbox folders.',options:['Import artworks','Import PSD templates']},
  {id:'cloud',name:'Cloud storage',category:'Storage',description:'Manage storage for original files, PSD templates and generated outputs.',options:['Store original files','Store generated outputs']}
 ] as const
@@ -23,9 +25,17 @@ export interface Service {
 // OAuth credentials and provider tokens never enter the preferences store.
 const deployed=!browserOnly&&(import.meta as ImportMeta & {env?:Record<string,string>}).env?.VITE_INTEGRATIONS_API==='true'
 async function request(provider:Provider,signal:AbortSignal,body?:Request){
+ const headers:Record<string,string>={}
+ if(provider.id==='drive'){
+  headers['X-Mockoo-Request']='drive'
+  if(workspace)headers['X-Workspace']=workspace.id
+  const access=await token()
+  if(access)headers.Authorization='Bearer '+access
+ }
+ if(body)headers['Content-Type']='application/json'
  const response=await fetch('/api/integrations/'+provider.id,{
-  cache:'no-store',credentials:'same-origin',signal,redirect:'error',
-  ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+  cache:'no-store',credentials:'same-origin',signal,redirect:'error',headers,
+  ...(body?{method:'POST',body:JSON.stringify(body)}:{})
  })
  if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('Connection service unavailable. Try again.')
  return response.json()

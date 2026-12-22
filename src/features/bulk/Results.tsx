@@ -9,8 +9,8 @@ import {shopifyMockupPublisher as shop,validatePublish} from '../generator/publi
 import type {GeneratedMockup} from '../generator/model'
 import {OutputImage} from '../generator/OutputPanel'
 import {outputPath} from './model'
-export default function Results({outputs,disabled,onSync}:{onSync?:()=>void;outputs:GeneratedMockup[],disabled:boolean}){
- const [product,group]=useState(preferences().zip==='Product'),[msg,note]=useState(''),[busy,set]=useState(false)
+export default function Results({outputs,disabled,onSync,fixedGroupBy}:{onSync?:()=>void;outputs:GeneratedMockup[],disabled:boolean;fixedGroupBy?:'artwork'|'product'}){
+ const [product,group]=useState(fixedGroupBy?fixedGroupBy==='product':preferences().zip==='Product'),[msg,note]=useState(''),[busy,set]=useState(false)
  const [order,reorder]=useState(outputs.map(o=>o.id)),[placement,place]=useState<'append'|'prepend'>(preferences().placement)
  function shift(id:string,n:number){const next=[...order],i=next.indexOf(id);next.splice(i,1);next.splice(n,0,id);reorder(next)}
  const products=new Map<string,GeneratedMockup[]>()
@@ -38,7 +38,7 @@ export default function Results({outputs,disabled,onSync}:{onSync?:()=>void;outp
  localStorage.setItem(key,JSON.stringify(r));note('Published to '+product.name)
  }catch(e){if(attempted)await repo.editOutputs(ids,o=>({...o,sync:'Sync Failed'})).catch(()=>{});note(String(e))}finally{set(false);onSync?.()}
  }
- return <fieldset disabled={disabled||busy}>{!onSync&&<><div className="br"><h2>Outputs</h2><select value={product?'Product':'Artwork'} aria-label="ZIP folders" onChange={e=>group(e.target.value==='Product')}><option>Artwork</option><option>Product</option></select><button className="button secondary" disabled={!outputs.length} onClick={zip}>Download all as ZIP</button></div>
+ return <fieldset disabled={disabled||busy}>{!onSync&&<><div className="br"><h2>Outputs</h2>{!fixedGroupBy&&<select value={product?'Product':'Artwork'} aria-label="ZIP folders" onChange={e=>group(e.target.value==='Product')}><option>Artwork</option><option>Product</option></select>}<button className="button secondary" disabled={!outputs.length} onClick={zip}>Download all as ZIP</button></div>
 
  {outputs.map(o=><button key={o.id} onClick={()=>downloadBlob(o.blob,o.filename)}>{o.filename}</button>)}
  </>}<p role="status">{msg}</p><select aria-label="Gallery placement" value={placement} onChange={e=>place(e.target.value==='append'?'append':'prepend')}><option value="append">After existing images</option><option value="prepend">Before existing images</option></select><p>Shopify · {shop.connected?'Review linked products before publishing':'Publishing disconnected'} · {products.size} linked products</p>
