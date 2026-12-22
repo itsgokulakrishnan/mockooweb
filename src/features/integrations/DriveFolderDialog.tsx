@@ -89,7 +89,7 @@ export default function DriveFolderDialog({purpose,onChoose,onClose,selectionLim
      controller.signal.addEventListener('abort',abortPicker,{once:true})
      const view=kind==='folder'
       ?new picker.DocsView(picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder')
-      :new picker.DocsView(picker.ViewId.DOCS).setParent(folder!.id).setIncludeFolders(recursive).setSelectFolderEnabled(false).setMimeTypes('image/jpeg,image/png,image/webp')
+      :new picker.DocsView(picker.ViewId.DOCS).setParent(folder!.id).setIncludeFolders(recursive).setSelectFolderEnabled(false)
      let builder=new picker.PickerBuilder().addView(view).setOAuthToken(credentials.accessToken).setDeveloperKey(credentials.apiKey).setAppId(credentials.projectNumber).setOrigin(location.origin)
      if(kind==='artworks')builder=builder.enableFeature(picker.Feature.MULTISELECT_ENABLED)
      pickerUI=builder.setCallback(data=>{
