@@ -2,8 +2,12 @@ import {it,expect,vi,beforeEach} from 'vitest'
 import {render,screen,fireEvent,waitFor} from '@testing-library/react'
 import {useState} from 'react'
 import Settings from '../src/features/settings/Settings'
+import Storage from '../src/features/settings/Storage'
 import {defaults,read,placement} from '../src/features/settings/preferences'
 import {artworkRepository as art} from '../src/features/artworks/repository'
+import {templateRepository} from '../src/features/templates/repository'
+import {sampleTemplates} from '../src/features/templates/sampleData'
+import {initialConfig} from '../src/features/studio/model'
 import {runBatch} from '../src/features/bulk/runner'
 import type {BulkJob} from '../src/features/bulk/model'
 import type {GeneratedMockup} from '../src/features/generator/model'
@@ -42,6 +46,21 @@ it('removes cached previews while retaining original image bytes',async()=>{
  await art.previewCache(Infinity)
  expect(await (await art.original(file.id)).text()).toBe('original')
  expect(await (await art.preview(file.id)).text()).toBe('original')
+})
+it('clears cached previews without deleting configured PSD templates or source files',async()=>{
+ const base=sampleTemplates[0],config=initialConfig(base)
+ const template={...base,id:'cache-retention-psd',name:'Configured PSD',sample:false,fileSize:10,studioConfig:config}
+ await templateRepository.add(template,new Blob(['PSD source']))
+ const artwork=(await art.list()).artworks[0]
+ await art.put({artwork:{...artwork,id:'cache-retention-art',hash:'cache-retention-art',updatedAt:new Date().toISOString(),sample:false},original:new Blob(['original']),preview:new Blob(['preview'],{type:'image/webp'})})
+ render(<Storage/>)
+ const clear=await screen.findByRole('button',{name:'Clear cached previews'})
+ await waitFor(()=>expect((clear as HTMLButtonElement).disabled).toBe(false))
+ fireEvent.click(clear)
+ await waitFor(()=>expect((screen.getByRole('button',{name:'Clear cached previews'}) as HTMLButtonElement).disabled).toBe(true))
+ const stored=await templateRepository.get(template.id)
+ expect(stored?.template.studioConfig).toEqual(config)
+ expect(await stored?.file?.text()).toBe('PSD source')
 })
 it('bounds simultaneous jobs without processing one twice',async()=>{
  let active=0,peak=0

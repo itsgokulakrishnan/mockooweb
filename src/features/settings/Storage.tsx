@@ -24,7 +24,7 @@ export default function Storage(){
  return <><h3>{artworkSize(stats.total)} in this workspace</h3>
  <div className="pref-bar">{stats.sizes.map((n,i)=><span key={i} style={{width:n/Math.max(1,stats.total)*100+'%'}}/>)}</div>
  {['PSD templates','Original artworks','Generated mockups','Cached previews'].map((label,i)=><div className="pref-size" key={label}><span>{label}</span>{artworkSize(stats.sizes[i])}</div>)}
- <p>File sizes exclude database overhead and sample PSD scenes. Cleaning previews keeps originals and uses them for future previews.</p>
+ <p>File sizes exclude database overhead and sample PSD scenes. Clearing cached previews removes only temporary artwork previews; PSD templates, their saved configurations and source files, original artwork files, and generated mockups are retained.</p>
  <button type="button" className="button secondary" disabled={!stats.sizes[3]||busy} onClick={()=>load(true)}>Clear cached previews</button>
  <h3>Duplicate files</h3><p>Artwork imports already check for duplicates. {stats.copies.copies.size} extra mockup copies use {artworkSize(stats.copies.extra)}.</p><a href="#/generated">Review duplicates in Generated Mockups →</a></>
 }
