@@ -51,6 +51,6 @@ export function validateConfig(config:StudioConfig,document:StudioDocument,mode:
  for(const id of config.targetIds){const p=config.placements[id]||defaultPlacement;if(![p.x,p.y,p.scale,p.rotation].every(Number.isFinite)||Math.abs(p.x)>100||Math.abs(p.y)>100||p.scale<1||p.scale>400||Math.abs(p.rotation)>180)errors.push('Artwork transforms must use valid position, scale, and rotation values.');}
  if(config.matching.enabled&&!config.matching.productType.trim()&&!config.matching.tags.trim())errors.push('Add a product type or tag for automatic Shopify matching.');
  if(!Number.isInteger(config.matching.priority)||config.matching.priority<0||config.matching.priority>100)errors.push('Matching priority must be a whole number from 0 to 100.');
- if(mode==='render'&&!config.artwork)errors.push('Upload sample artwork before testing a render.');
+ if(mode==='render'&&!config.artwork)errors.push('Upload the artwork image you want placed in the selected smart object before testing a render.');
  return [...new Set(errors)];
 }

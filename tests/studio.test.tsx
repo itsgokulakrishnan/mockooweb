@@ -2,14 +2,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TemplateStudio from '../src/features/studio/TemplateStudio';
-import { getStudioDocument, initialConfig, validateConfig } from '../src/features/studio/model';
-import { offlineRenderer as photopeaRenderer, isPhotopeaMessage } from '../src/features/studio/renderer';
+import { getStudioDocument, initialConfig, validateConfig, type StudioDocument } from '../src/features/studio/model';
+import { offlineRenderer as photopeaRenderer, isPhotopeaMessage, type PsdRenderer } from '../src/features/studio/renderer';
+import StudioPreview from '../src/features/studio/StudioPreview';
 import { templateRepository } from '../src/features/templates/repository';
 import { sampleTemplates } from '../src/features/templates/sampleData';
 const notice=vi.fn(),dirty=vi.fn(),back=vi.fn();
 beforeEach(async()=>{await templateRepository.list();for(const t of sampleTemplates)await templateRepository.add(t);notice.mockReset();dirty.mockReset();back.mockReset()});
-async function setup(id='sample-3') {const user=userEvent.setup({applyAccept:false});const mounted=render(<TemplateStudio renderer={photopeaRenderer} templateId={id} onBack={back} onNotice={notice} onDirtyChange={dirty}/>);await screen.findByRole('heading',{name:id==='sample-3'?'A space to create':'Uploaded PSD'});return {user,...mounted}}
+async function setup(id='sample-3',renderer:PsdRenderer=photopeaRenderer) {const user=userEvent.setup({applyAccept:false});const mounted=render(<TemplateStudio renderer={renderer} templateId={id} onBack={back} onNotice={notice} onDirtyChange={dirty}/>);await screen.findByRole('heading',{name:id==='sample-3'?'A space to create':'Uploaded PSD'});return {user,...mounted}}
 describe('Template Studio workflow',()=>{
+ it('shows the original PSD until artwork is provided, then previews its placement',async()=>{
+  const template=sampleTemplates[0],document:StudioDocument={source:'photopea',originalPreviewUrl:'data:image/png;base64,AA==',layers:[{id:'frame-art',name:'Poster Art',kind:'smart-object',visible:true,editableVisibility:true,bounds:{x:20,y:20,width:40,height:50}}]}
+  const config={...initialConfig(template),targetIds:['frame-art']}
+  const view=render(<StudioPreview template={template} document={document} config={config} resultUrl={null} onSelect={vi.fn()} onError={vi.fn()}/>)
+  expect(screen.getByAltText('Original PSD composite')).toBeTruthy()
+  view.rerender(<StudioPreview template={template} document={document} config={{...config,artwork:{name:'art.png',dataUrl:'data:image/png;base64,AA==',width:1,height:1}}} resultUrl={null} onSelect={vi.fn()} onError={vi.fn()}/>)
+  expect(await screen.findByAltText('Sample artwork placement')).toBeTruthy()
+ });
  it('applies placement to multiple selected objects and restores a saved draft',async()=>{
   const {user,unmount}=await setup();await user.click(screen.getByLabelText('Replace Your artwork 01'));await user.click(screen.getByLabelText('Replace Your artwork 02'));
   await user.selectOptions(screen.getByLabelText('Artwork fitting'),'Contain');fireEvent.change(screen.getByLabelText('Artwork position X'),{target:{value:'12'}});fireEvent.change(screen.getByLabelText('Artwork rotation'),{target:{value:'20'}});
@@ -32,6 +41,13 @@ describe('Template Studio workflow',()=>{
   await user.click(screen.getByRole('button',{name:'Detect PSD layers'}));expect(await screen.findByText(/PSD layer detection requires a connected Photopea renderer/)).toBeTruthy();
   await user.click(screen.getByRole('button',{name:'Save Draft'}));await waitFor(()=>expect(notice).toHaveBeenCalledWith('Draft saved in this workspace.'));expect((await templateRepository.get('uploaded'))?.file?.size).toBe(6);
  });
+ it('auto-selects the only smart object after detecting PSD layers',async()=>{
+  await templateRepository.add({...sampleTemplates[0],id:'uploaded',name:'Uploaded PSD',sample:false,scene:null,smartObjectCount:null,detection:'pending'},new Blob(['source']));
+  const document:StudioDocument={source:'photopea',layers:[{id:'0.1',name:'Poster Art',kind:'smart-object',visible:true,editableVisibility:true,bounds:{x:20,y:20,width:40,height:50},contentSize:{width:400,height:500}}]}
+  const renderer:PsdRenderer={connected:true,inspect:vi.fn(async()=>document),render:vi.fn(async()=>{throw new Error('not used')})}
+  const {user}=await setup('uploaded',renderer);await user.click(screen.getByRole('button',{name:'Detect PSD layers'}))
+  expect(await screen.findByLabelText('Replace Poster Art')).toHaveProperty('checked',true)
+ });
  it('opens the studio before loading a large template file',async()=>{
   await templateRepository.add({...sampleTemplates[0],id:'uploaded',name:'Uploaded PSD',fileSize:160*1024*1024,sample:false,scene:null,smartObjectCount:null,detection:'pending'},new Blob(['source']));
   const getFile=vi.spyOn(templateRepository,'getFile').mockImplementation(()=>new Promise(()=>{}));
@@ -41,7 +57,7 @@ describe('Template Studio workflow',()=>{
   getFile.mockRestore();list.mockRestore();
  });
  it('validates artwork and exposes zoom, visibility and output controls',async()=>{
-  const {user}=await setup();await user.upload(screen.getByLabelText('Upload sample artwork'),new File(['abc'],'bad.txt',{type:'text/plain'}));expect(await screen.findByText('Choose a PNG, JPEG, or WebP image.')).toBeTruthy();
+  const {user}=await setup();await user.upload(screen.getByLabelText('Upload artwork to place'),new File(['abc'],'bad.txt',{type:'text/plain'}));expect(await screen.findByText('Choose a PNG, JPEG, or WebP image.')).toBeTruthy();
   await user.click(screen.getByRole('button',{name:'Zoom in'}));expect(screen.getByText('125%')).toBeTruthy();await user.click(screen.getByRole('button',{name:'Fit preview'}));expect(within(screen.getByRole('region',{name:'Mockup preview'})).getByText('100%')).toBeTruthy();
   await user.click(screen.getByLabelText('Hide Your artwork 01'));expect(screen.getByLabelText('Show Your artwork 01')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Output width'),{target:{value:'2000'}});expect((screen.getByLabelText('Output height') as HTMLInputElement).value).toBe('1500');

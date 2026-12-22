@@ -4,8 +4,8 @@ import TemplateThumbnail from '../templates/TemplateThumbnail';
 import type { LibraryTemplate } from '../templates/types';
 import { defaultPlacement, flattenLayers, visibleLayers, type StudioConfig, type StudioDocument } from './model';
 export default function StudioPreview({template,document:doc,config,resultUrl,onSelect,onError}:{template:LibraryTemplate;document:StudioDocument;config:StudioConfig;resultUrl:string|null;onSelect:(id:string)=>void;onError:(message:string)=>void}) {
- const [zoom,setZoom]=useState(100),[pan,setPan]=useState({x:0,y:0}),[mode,setMode]=useState<'layout'|'original'|'compare'>('layout'),[tool,setTool]=useState<'select'|'pan'>('select');
- useEffect(()=>{if(resultUrl)setMode('compare');else setMode(previous=>previous==='compare'?'layout':previous)},[resultUrl])
+ const [zoom,setZoom]=useState(100),[pan,setPan]=useState({x:0,y:0}),[mode,setMode]=useState<'layout'|'original'|'compare'>('original'),[tool,setTool]=useState<'select'|'pan'>('select');
+ useEffect(()=>{setMode(resultUrl?'compare':config.artwork?'layout':'original')},[resultUrl,config.artwork])
  const canvasRef=useRef<HTMLDivElement>(null),drag=useRef<{x:number;y:number;originX:number;originY:number}|null>(null);
  const shown=visibleLayers(doc.layers,config.visibility)
  const targets=flattenLayers(doc.layers).filter(l=>l.kind==='smart-object'&&l.bounds);

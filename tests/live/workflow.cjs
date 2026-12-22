@@ -56,7 +56,7 @@ async function verify(path){
  await page.getByLabel('Replace Insert 0').check({timeout:60000})
  await page.getByLabel('Replace Insert 1').check()
  }
- await page.getByLabel('Upload sample artwork').setInputFiles(dir+'/art.png')
+ await page.getByLabel('Upload artwork to place').setInputFiles(dir+'/art.png')
  await button('Test Render').click()
  const link=page.getByText('Download render',{exact:true})
  await link.waitFor({timeout:60000})
