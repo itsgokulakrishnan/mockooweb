@@ -29,11 +29,21 @@ function done(tx: IDBTransaction) {
 function result<T>(request: IDBRequest<T>): Promise<T> {
  return new Promise((resolve, reject) => { request.onsuccess=()=>resolve(request.result); request.onerror=()=>reject(request.error); });
 }
+async function localEntry(id:string):Promise<StoredTemplate|undefined>{
+ const tx=(await db()).transaction('templates','readonly');
+ return result<StoredTemplate|undefined>(tx.objectStore('templates').get(id));
+}
 // Local persistence adapter. Replace with authenticated object storage and template APIs.
 export const legacy = {
  async get(id:string):Promise<StoredTemplate|undefined> {
-  const tx=(await db()).transaction('templates','readonly');
-  return result<StoredTemplate|undefined>(tx.objectStore('templates').get(id));
+  return localEntry(id);
+ },
+ async getMetadata(id:string):Promise<StoredTemplate|undefined> {
+  const entry=await localEntry(id);
+  return entry?{template:entry.template,fileAvailable:!!entry.file}:undefined;
+ },
+ async getFile(id:string):Promise<Blob|undefined> {
+  return (await localEntry(id))?.file;
  },
  async list(): Promise<LibraryTemplate[]> {
   const database = await db();

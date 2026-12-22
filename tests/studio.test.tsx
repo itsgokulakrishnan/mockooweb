@@ -32,6 +32,14 @@ describe('Template Studio workflow',()=>{
   await user.click(screen.getByRole('button',{name:'Detect PSD layers'}));expect(await screen.findByText(/PSD layer detection requires a connected Photopea renderer/)).toBeTruthy();
   await user.click(screen.getByRole('button',{name:'Save Draft'}));await waitFor(()=>expect(notice).toHaveBeenCalledWith('Draft saved in this workspace.'));expect((await templateRepository.get('uploaded'))?.file?.size).toBe(6);
  });
+ it('opens the studio before loading a large template file',async()=>{
+  await templateRepository.add({...sampleTemplates[0],id:'uploaded',name:'Uploaded PSD',fileSize:160*1024*1024,sample:false,scene:null,smartObjectCount:null,detection:'pending'},new Blob(['source']));
+  const getFile=vi.spyOn(templateRepository,'getFile').mockImplementation(()=>new Promise(()=>{}));
+  const list=vi.spyOn(templateRepository,'list');
+  await setup('uploaded');
+  expect(screen.getByText('Layers not detected')).toBeTruthy();expect(getFile).not.toHaveBeenCalled();expect(list).not.toHaveBeenCalled();
+  getFile.mockRestore();list.mockRestore();
+ });
  it('validates artwork and exposes zoom, visibility and output controls',async()=>{
   const {user}=await setup();await user.upload(screen.getByLabelText('Upload sample artwork'),new File(['abc'],'bad.txt',{type:'text/plain'}));expect(await screen.findByText('Choose a PNG, JPEG, or WebP image.')).toBeTruthy();
   await user.click(screen.getByRole('button',{name:'Zoom in'}));expect(screen.getByText('125%')).toBeTruthy();await user.click(screen.getByRole('button',{name:'Fit preview'}));expect(within(screen.getByRole('region',{name:'Mockup preview'})).getByText('100%')).toBeTruthy();

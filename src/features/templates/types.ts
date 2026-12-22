@@ -21,7 +21,7 @@ export interface LibraryTemplate {
   detection: 'pending' | 'complete' | 'failed'; matchingRules: ShopifyMatchingRule[];
   createdAt: string; updatedAt: string; scene: number | null; sample: boolean; error?: string;
 }
-export interface StoredTemplate { template: LibraryTemplate; file?: Blob }
+export interface StoredTemplate { template: LibraryTemplate; file?: Blob; fileAvailable?: boolean }
 export function orientationOf(t: Pick<LibraryTemplate, 'width' | 'height'>): Orientation {
   return t.width === t.height ? 'Square' : t.width > t.height ? 'Landscape' : 'Portrait';
 }

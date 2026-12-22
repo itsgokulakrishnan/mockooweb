@@ -46,6 +46,8 @@ export const artworks={
 export const templates={
  async list(){return (await rows<Scene>('templates')).filter(template=>!template.imageScene)},
  async get(id:string){const t=await one<Scene>('templates',id);if(!t)return;const {file,...template}=t;return {template,file:file?await download(file):undefined}},
+ async getMetadata(id:string){const template=await one<Scene>('templates',id);return template?{template,fileAvailable:!!template.file}:undefined},
+ async getFile(id:string){const template=await one<Scene>('templates',id);return template?.file?download(template.file):undefined},
  async add(t:LibraryTemplate,file?:Blob){const record={...t,file:file?await upload(file):undefined};await write([change('templates',record,true)])},
  async update(items:LibraryTemplate[]){await write(await Promise.all(items.map(async t=>{
  const old=await one<Scene>('templates',t.id);if(!old)throw Error('Missing template.')
