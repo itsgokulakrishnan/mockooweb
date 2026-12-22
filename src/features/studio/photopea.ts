@@ -3,6 +3,7 @@ import {configFingerprint,type PsdRenderer} from './renderer'
 import {defaultPlacement,flattenLayers,validateConfig,type Placement,type PsdLayer,type StudioDocument} from './model'
 import {parsePsdHeader} from '../templates/psd'
 import {imageFormat} from '../artworks/import'
+import {encodeImageCanvas} from '../../persistence/imageEncoding'
 
 async function inspectTree(editor:PhotopeaEditor,source:Blob){
  const size=parsePsdHeader(await source.slice(0,26).arrayBuffer())
@@ -79,7 +80,8 @@ function canvas(width:number,height:number){
  return ctx
 }
 function encode(ctx:CanvasRenderingContext2D,mime='image/png',quality=1){
- return new Promise<Blob>((resolve,reject)=>ctx.canvas.toBlob(b=>b?.size&&b.type===mime?resolve(b):reject(Error('Could not encode '+mime+' at this resolution.')),mime,quality))
+ const format=mime==='image/jpeg'?'JPEG':mime==='image/webp'?'WebP':'PNG'
+ return encodeImageCanvas(ctx.canvas,format,quality*100)
 }
 async function artboard(art:HTMLImageElement,w:number,h:number,p:Placement){
  const ctx=canvas(w,h),sx=w/art.naturalWidth,sy=h/art.naturalHeight

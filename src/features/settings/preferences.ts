@@ -1,6 +1,7 @@
 import {state as localStorage} from '../../persistence/state'
 import type {ExportSettings} from '../generator/model'
 import type {Placement} from '../studio/model'
+import {encodeImageCanvas} from '../../persistence/imageEncoding'
 
 export const key='mockoo.settings.v1'
 export const defaults={
@@ -38,5 +39,6 @@ export async function watermark(blob:Blob,quality:number){
  ctx.font='600 '+size+'px sans-serif';ctx.textAlign='right';ctx.globalAlpha=opacity/100
  ctx.shadowColor='#000';ctx.shadowBlur=size/5;ctx.fillStyle='#fff'
  ctx.fillText(text,canvas.width-size,canvas.height-size,canvas.width*.85)
- return new Promise<Blob>((resolve,reject)=>canvas.toBlob(file=>file?.type===blob.type?resolve(file):reject(Error('Watermark export unavailable for this format.')),blob.type,quality/100))
+ const format=blob.type==='image/jpeg'?'JPEG':blob.type==='image/webp'?'WebP':'PNG'
+ return encodeImageCanvas(canvas,format,quality)
 }

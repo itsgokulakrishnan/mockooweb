@@ -11,6 +11,7 @@ import type {Scene,Zone} from '../scenes/model'
 import { getStudioDocument, validateConfig, type StudioConfig } from '../studio/model';
 import { backgroundCanvasSize } from '../studio/model';
 import { type PsdRenderer, type RenderProgress, configFingerprint } from '../studio/renderer';
+import {encodeImageCanvas} from '../../persistence/imageEncoding'
 import { type ExportSettings, type GeneratedMockup, outputFilename, validateExport } from './model';
 export const exportMime={JPEG:'image/jpeg',PNG:'image/png',WebP:'image/webp'};
 export async function blobDataUrl(blob:Blob){
@@ -81,7 +82,7 @@ export async function renderImageSceneMockup(request:{artwork:Artwork;scene:Scen
   renderScene(canvas,room,zones,bitmaps,scale,mask)
   signal.throwIfAborted();onProgress({stage:'exporting',percent:80})
   const mimeType=exportMime[settings.format]
-  const rendered=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?.size&&blob.type===mimeType?resolve(blob):reject(Error('Could not encode the image scene at the selected format or resolution.')),mimeType,settings.quality/100))
+  const rendered=await encodeImageCanvas(canvas,settings.format,settings.quality)
   signal.throwIfAborted()
   if(imageFormat(await rendered.slice(0,16).arrayBuffer())!==settings.format)throw Error('The image scene renderer returned an invalid image file.')
   const outputConfig=structuredClone(request.config)
