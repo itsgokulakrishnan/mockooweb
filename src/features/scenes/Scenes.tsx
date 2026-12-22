@@ -58,7 +58,7 @@ export default function Scenes(props:Props){
  <div className="scene-listbar"><h2>Scenes {items&&'('+filtered?.length+')'}</h2><label><Search size={15}/><input type="search" placeholder="Search scenes" value={q} onChange={e=>query(e.target.value)}/></label></div>
  <div className="scene-cards">{filtered?.map(s=><article key={s.id}>
  <a href={link+s.id}><div><SceneThumbnail scene={s}/></div><strong>{s.name}</strong><small>{s.width} × {s.height} px · {s.zones.length} {s.zones.length===1?'zone':'zones'}</small></a>
- <footer><a className="button secondary" href={link+s.id}>{generator?'Use scene':'Open Studio'}</a>
+ <footer><a className="button secondary" href={link+s.id}>{generator?'Use scene':'Edit placement & size'}</a>
  {!generator&&<><a className="text-button" href={'#/image-generator/'+s.id}>Generate</a><button className="icon-button" aria-label={'Delete '+s.name} onClick={()=>discard(s)}><Trash2 size={15}/></button></>}</footer></article>)}</div>
  {!items&&!error&&<p>Loading scenes…</p>}{filtered?.length===0&&<div className="scene-empty"><Frame size={32}/><h2>{items?.length?'No matching scenes':'Your first scene starts with a room'}</h2><p>{items?.length?'Try another search.':'Upload a photograph to define the print area and adjust perspective.'}</p></div>}
  </>}

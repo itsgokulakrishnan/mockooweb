@@ -41,7 +41,8 @@
 .bulk-scene-choice.selected{border-color:var(--purple)}
 .bulk-scene-toggle{width:100%;padding:0;text-align:left}
 .bulk-scene-toggle>div{height:130px;position:relative;overflow:hidden;border-radius:7px;background:#f4f3f7}
-.bulk-scene-choice>label{display:grid;gap:5px;margin:8px 2px 2px;font-size:11px}
+.bulk-scene-placement{display:grid;gap:5px;margin:8px 2px 2px}
+.bulk-scene-placement label{display:grid;gap:5px;font-size:11px}
 .bulk-scene-choice select{width:100%;min-width:0}
 .bulk-choice>div{height:130px}
 .bulk-choice strong,.bulk-choice small{display:block;margin:5px 4px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}

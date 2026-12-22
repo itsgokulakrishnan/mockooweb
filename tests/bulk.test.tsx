@@ -1,6 +1,7 @@
 import {it,expect,vi} from 'vitest'
 import {render,screen,fireEvent} from '@testing-library/react'
 import Bulk from '../src/features/bulk/Bulk'
+import BulkScenePicker from '../src/features/bulk/BulkScenePicker'
 import {runBatch} from '../src/features/bulk/runner'
 import {compatibility,driveArtworkSelection,driveBatchReady,planBatch} from '../src/features/bulk/model'
 import {imageSceneTemplate,parseImageSceneTemplateId} from '../src/features/bulk/imageSceneTemplate'
@@ -59,4 +60,17 @@ it('creates compatible batch templates for a selected image-scene placement',()=
  expect(parseImageSceneTemplateId(template.id)).toEqual({sceneId:'room-1',zoneId:'zone-1'})
  expect(imageSceneTemplate(scene,'missing-zone')).toBeNull()
  expect(compatibility({id:'art',width:640,height:1000} as Artwork,template).allowed).toBe(true)
+})
+
+it('saves selected scenes before opening the editor to configure placement and size',()=>{
+ const scene={id:'room-1',name:'Living Room',file:'room.webp',thumbnail:'',width:1600,height:900,createdAt:'now',updatedAt:'now',zones:[{
+  id:'zone-1',artworkId:'',fit:'Contain',frame:'Oak',border:3,mat:4,shadow:32,blur:4,offset:2,light:100,ambient:12,
+  corners:[{x:.41,y:.2},{x:.59,y:.2},{x:.59,y:.7},{x:.41,y:.7}]
+ }]} as Scene
+ const apply=vi.fn(),close=vi.fn()
+ render(<BulkScenePicker scenes={[scene]} selected={[]} onApply={apply} onClose={close}/>)
+ fireEvent.click(screen.getByRole('button',{name:/Living Room/}))
+ fireEvent.click(screen.getByRole('link',{name:'Configure position & size'}))
+ expect(apply).toHaveBeenCalledWith(['image-scene:room-1:zone-1'])
+ expect(close).toHaveBeenCalled()
 })
