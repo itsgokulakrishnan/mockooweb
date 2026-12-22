@@ -19,17 +19,18 @@ export async function blobDataUrl(blob:Blob){
  for(let offset=0;offset<bytes.length;offset+=16384)binary+=String.fromCharCode(...bytes.subarray(offset,offset+16384));
  return `data:${blob.type||'application/octet-stream'};base64,${btoa(binary)}`;
 }
-export async function renderMockup(request:{artwork:Artwork;template:LibraryTemplate;config:StudioConfig;settings:ExportSettings;batchId:string;index:number;optimizeOutput?:boolean},renderer:PsdRenderer,onProgress:(p:RenderProgress)=>void,signal:AbortSignal):Promise<GeneratedMockup>{
+export async function renderMockup(request:{artwork:Artwork;template:LibraryTemplate;config:StudioConfig;settings:ExportSettings;batchId:string;index:number;optimizeOutput?:boolean;preloadedSource?:{template:LibraryTemplate;file:Blob};preloadedArtwork?:{hash:string;dataUrl:string}},renderer:PsdRenderer,onProgress:(p:RenderProgress)=>void,signal:AbortSignal):Promise<GeneratedMockup>{
  if(!renderer.connected)throw new Error('Photopea is not connected. No PSD render was performed. Connect the rendering adapter, then retry.');
  const {artwork,template,settings}=request;const exportErrors=validateExport(settings);if(exportErrors.length)throw new Error(exportErrors.join(' '));
  if(template.sample)throw new Error('This is a sample scene without an original PSD. Choose a configured, uploaded template.');
- const source=template.revisionFile?{template,file:await download(template.revisionFile)}:await templateRepository.get(template.id);if(!source?.file)throw new Error('The original PSD is missing. Upload or restore this template.');
+ const source=request.preloadedSource||(template.revisionFile?{template,file:await download(template.revisionFile)}:await templateRepository.get(template.id));if(!source?.file)throw new Error('The original PSD is missing. Upload or restore this template.');
  if(source.template.updatedAt!==template.updatedAt)throw new Error('This template changed. Refresh the generator and review its configuration.');
  if(!source.template.studioConfig||getStudioDocument(source.template).source!=='photopea'||source.template.detection!=='complete')throw new Error('Configure this template and detect its real PSD layers in Template Studio before rendering.');
- const live=artwork.revisionFile?artwork:(await artworkRepository.list()).artworks.find(a=>a.id===artwork.id);if(!live||live.hash!==artwork.hash)throw new Error('The original artwork changed or was deleted. Select it again before rendering.');
+ if(request.preloadedArtwork&&request.preloadedArtwork.hash!==artwork.hash)throw new Error('The original artwork changed or was deleted. Select it again before rendering.');
+ const live=request.preloadedArtwork?artwork:artwork.revisionFile?artwork:(await artworkRepository.list()).artworks.find(a=>a.id===artwork.id);if(!live||live.hash!==artwork.hash)throw new Error('The original artwork changed or was deleted. Select it again before rendering.');
  const config=structuredClone(request.config),ratio=settings.backgroundRatio||'original',dimensions=ratio==='original'?(settings.size==='source'?{width:template.width,height:template.height}:{width:settings.width,height:settings.height}):backgroundCanvasSize(template.width,template.height,ratio);
  config.output={...config.output,format:settings.format,quality:settings.quality,backgroundRatio:ratio,width:dimensions.width,height:dimensions.height};
- config.artwork={name:artwork.name,dataUrl:await blobDataUrl(artwork.revisionFile?await download(artwork.revisionFile):await artworkRepository.original(artwork.id)),width:artwork.width,height:artwork.height};
+ config.artwork={name:artwork.name,dataUrl:request.preloadedArtwork?.dataUrl||await blobDataUrl(artwork.revisionFile?await download(artwork.revisionFile):await artworkRepository.original(artwork.id)),width:artwork.width,height:artwork.height};
  const errors=validateConfig(config,getStudioDocument(source.template),'render');if(errors.length)throw new Error(errors.join(' '));
  signal.throwIfAborted();
  const retries=read().retries

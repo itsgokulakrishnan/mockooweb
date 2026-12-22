@@ -1,4 +1,4 @@
-import {workspace} from '../../persistence/client'
+import {download,workspace} from '../../persistence/client'
 import {state as localStorage} from '../../persistence/state'
 import {read as preferences} from '../settings/preferences'
 import {useState,useEffect,useMemo,useRef} from 'react'
@@ -176,6 +176,13 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  const jobsToRun=jobs.filter(job=>job.status==='pending'||retry&&['failed','cancelled'].includes(job.status))
  const requiresPsdRenderer=jobsToRun.some(job=>!ts.find(template=>template.id===job.templateId)?.imageScene)
  if(requiresPsdRenderer&&!renderer.connected)return report('Photopea is disconnected. Your plan is saved to your workspace. No PSD rendering jobs started.')
+ if(requiresPsdRenderer){
+  let latestArtworks:Artwork[]
+  try{latestArtworks=(await ar.list()).artworks}catch(error){return report('Could not verify the selected artwork originals: '+(error instanceof Error?error.message:String(error)))}
+  const latestById=new Map(latestArtworks.map(artwork=>[artwork.id,artwork]))
+  const changedArtwork=arts.find(artwork=>jobsToRun.some(job=>job.artworkId===artwork.id)&&latestById.get(artwork.id)?.hash!==artwork.hash)
+  if(changedArtwork)return report(`The original artwork “${changedArtwork.name}” changed or was deleted. Refresh your artwork selection before rendering.`)
+ }
  try{
   for(const template of ts.filter(item=>item.imageScene)){
    if(!imageScenes.some(scene=>scene.id===template.imageScene!.sceneId))throw Error(`Image scene “${template.name}” is unavailable. Select it again from the Scene Library.`)
@@ -186,17 +193,38 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
  }catch(error){return report('Could not prepare the selected image scenes: '+(error instanceof Error?error.message:String(error)))}
  if(d.collectionId&&!groups.some(g=>g.id===d.collectionId))return report('Choose an existing collection.')
  const batchId=d.batchId||crypto.randomUUID()
+ const templatesById=new Map(ts.map(template=>[template.id,template]))
+ const artworksById=new Map(arts.map(artwork=>[artwork.id,artwork]))
+ const configsByTemplate=new Map(ts.map(template=>[template.id,generatorConfig(template)]))
+ const sourcePromises=new Map<string,Promise<{template:LibraryTemplate;file:Blob}>>()
+ let cachedArtwork:{id:string;dataUrl:string;hash:string}|undefined
+ function sourceFor(template:LibraryTemplate){
+  let pending=sourcePromises.get(template.id)
+  if(!pending){
+   const loading:Promise<{template:LibraryTemplate;file:Blob}>=template.revisionFile
+    ?download(template.revisionFile).then(file=>({template,file}))
+    :templateRepository.get(template.id).then(source=>{if(!source?.file)throw Error('The original PSD is missing. Upload or restore this template.');return {template:source.template,file:source.file}})
+   sourcePromises.set(template.id,loading)
+   pending=loading
+  }
+  return pending
+ }
  const c={pause:false,controller:new AbortController()};control.current=c
  report('');set({...d,batchId,status:'running'})
  const result=await runBatch(jobs.map(j=>retry&&['failed','cancelled'].includes(j.status)?{...j,status:'pending'}:j),c,async(j,progress,signal)=>{
- const artwork=arts.find(a=>a.id===j.artworkId)!,template=ts.find(t=>t.id===j.templateId)!,index=jobs.findIndex(x=>x.id===j.id)
- const request={artwork,template,config:generatorConfig(template),settings:renderSettings(s),batchId,index}
+ const artwork=artworksById.get(j.artworkId)!,template=templatesById.get(j.templateId)!,index=jobs.findIndex(x=>x.id===j.id)
+ const request={artwork,template,config:configsByTemplate.get(template.id)!,settings:renderSettings(s),batchId,index}
  let o:GeneratedMockup
  if(template.imageScene){
   const imageScene=imageScenes.find(scene=>scene.id===template.imageScene!.sceneId)
   if(!imageScene)throw Error(`Image scene “${template.name}” is unavailable. Select it again from the Scene Library.`)
   o=await renderImageSceneMockup({...request,scene:imageScene,zoneId:template.imageScene.zoneId},progress,signal)
- }else o=await renderMockup(request,renderer,progress,signal)
+ }else{
+  if(cachedArtwork?.id!==artwork.id)cachedArtwork={id:artwork.id,hash:artwork.hash,dataUrl:await blobDataUrl(artwork.revisionFile?await download(artwork.revisionFile):await ar.original(artwork.id))}
+  const preloadedArtwork={hash:cachedArtwork.hash,dataUrl:cachedArtwork.dataUrl}
+  const preloadedSource=await sourceFor(template)
+  o=await renderMockup({...request,preloadedArtwork,preloadedSource},renderer,progress,signal)
+ }
  return {...o,filename:bulkFilename(s,artwork,template,index),bulkKey:j.key,collectionIds:d.collectionId?[d.collectionId]:[]}
  },async(_,o)=>{const saved=await repo.saveOutputs([o],d.destination||null);setOutputs(old=>[...old,...saved.outputs])},jobs=>set(old=>({...old,jobs})),Math.min(preferences().limit,renderer.capacity||1))
  control.current=null

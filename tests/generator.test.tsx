@@ -109,6 +109,17 @@ describe('Rendering and export boundaries',()=>{
   wrong.render=vi.fn(async()=>({image:new Blob([png],{type:'image/png'}),mimeType:'image/png',configFingerprint:'bad',warnings:[]}));await expect(renderMockup(request,wrong,()=>{},new AbortController().signal)).rejects.toThrow('different configuration');
   vi.mocked(createImageBitmap).mockResolvedValueOnce({width:12,height:12,close:vi.fn()} as unknown as ImageBitmap);await expect(renderMockup(request,connected,()=>{},new AbortController().signal)).rejects.toThrow('dimensions');
  });
+ it('renders from preloaded PSD and artwork inputs without repeating repository reads',async()=>{
+  const artworkList=vi.spyOn(artworkRepository,'list'),templateGet=vi.spyOn(templateRepository,'get')
+  const request={artwork:realArtwork,template:realTemplate,config:realTemplate.studioConfig!,settings:{...defaultExport,format:'PNG' as const},batchId:'preloaded-inputs',index:1,preloadedArtwork:{hash:realArtwork.hash,dataUrl:'data:image/png;base64,AA=='},preloadedSource:{template:realTemplate,file:new Blob(['test PSD'])}}
+  try{
+   const output=await renderMockup(request,connected,()=>{},new AbortController().signal)
+   expect(output.format).toBe('PNG')
+   expect(artworkList).not.toHaveBeenCalled()
+   expect(templateGet).not.toHaveBeenCalled()
+   expect(vi.mocked(connected.render).mock.calls.at(-1)?.[0].config.artwork?.dataUrl).toBe(request.preloadedArtwork.dataUrl)
+  }finally{artworkList.mockRestore();templateGet.mockRestore()}
+ });
  it('builds a valid ZIP directory and losslessly stores binary payloads',async()=>{
   const blob=await buildZip([{name:'art.png',blob:new Blob([png])},{name:'art.png',blob:new Blob(['second'])}]);const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);expect(view.getUint32(0,true)).toBe(0x04034b50);expect(view.getUint16(8,true)).toBe(0);const nameLength=view.getUint16(26,true);expect(bytes.slice(30+nameLength,30+nameLength+png.length)).toEqual(png);expect(view.getUint32(14,true)).toBe(crc32(png));const end=bytes.length-22;expect(view.getUint32(end,true)).toBe(0x06054b50);expect(view.getUint16(end+10,true)).toBe(2);expect(new TextDecoder().decode(bytes)).toContain('art-2.png');
  });
