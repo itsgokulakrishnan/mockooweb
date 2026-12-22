@@ -48,22 +48,31 @@ export function createShopifyExport(outputs: GeneratedMockup[]) {
  }
 
  const usedPaths = new Set<string>()
+ const artworkFolders = new Map<string,string>()
+ const usedFolders = new Set<string>()
  const rows: string[][] = [headers]
- const manifest: string[][] = [['Handle','Title','Image Position','Mockup Filename']]
  const files: { name: string; blob: GeneratedMockup['blob'] }[] = []
  for (const product of products.values()) {
   const first = product.outputs[0]
   const title = first.artworkName
   for (const [index, output] of product.outputs.entries()) {
+   let folder = artworkFolders.get(output.artworkId)
+   if (!folder) {
+    const base = safePart(output.artworkName)
+    folder = base
+    let duplicate = 2
+    while (usedFolders.has(folder)) folder = `${base}-${duplicate++}`
+    usedFolders.add(folder)
+    artworkFolders.set(output.artworkId, folder)
+   }
    const base = safePart(output.filename)
-   let name = `mockups/${product.handle}/${base}`
+   let name = `artworks/${folder}/${base}`
    let duplicate = 2
    while (usedPaths.has(name)) {
     name = `mockups/${product.handle}/${base.replace(/(\.[^.]+)?$/, `-${duplicate++}$1`)}`
    }
    usedPaths.add(name)
    files.push({ name, blob: output.blob })
-   manifest.push([product.handle,title,String(index + 1),name])
 
    const row = Array(headers.length).fill('')
    const set = (header: string, value: string) => { row[headers.indexOf(header)] = value }
@@ -90,7 +99,6 @@ export function createShopifyExport(outputs: GeneratedMockup[]) {
 
  return {
   csv: `\uFEFF${rows.map(row => row.map(quote).join(',')).join('\r\n')}\r\n`,
-  manifest: `${manifest.map(row => row.map(quote).join(',')).join('\r\n')}\r\n`,
   files
  }
 }
