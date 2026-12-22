@@ -110,7 +110,7 @@ export default function Bulk({project,catalog,renderer=photopeaRenderer}:{projec
     }else if(scene.sample){
     ar.preview(art.id).then(blobDataUrl).then(value=>{if(live)image(value)}).catch(error=>{if(live)report(error instanceof Error?error.message:'Could not load artwork preview.')})
     }else{
-     renderMockup({artwork:art,template:scene,config:generatorConfig(scene),settings:renderSettings(s),batchId:'bulk-preview',index:preview},renderer,()=>{},controller.signal)
+     renderMockup({artwork:art,template:scene,config:generatorConfig(scene),settings:renderSettings(s),batchId:'bulk-preview',index:preview,optimizeOutput:false},renderer,()=>{},controller.signal)
       .then(async output=>{const blob=await bytesOf(output.blob);if(live){previewUrl=URL.createObjectURL(blob);setScenePreviewUrl(previewUrl)}})
       .catch(error=>{if(live){const message=error instanceof Error?error.message:'Could not render this PSD preview.';setPreviewError(message);report(message)}})
    }

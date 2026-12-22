@@ -50,3 +50,10 @@ it('does not silently convert large WebP files to another format',async()=>{
  expect(encodeMozJpeg).not.toHaveBeenCalled()
  expect(optimisePng).not.toHaveBeenCalled()
 })
+
+it('skips slow compression for preview renders',async()=>{
+ const output=await encodeImageCanvas(largeCanvas('image/png'),'PNG',90,false)
+ expect(output.type).toBe('image/png')
+ expect(output.size).toBe(10*1024*1024+1)
+ expect(optimisePng).not.toHaveBeenCalled()
+})

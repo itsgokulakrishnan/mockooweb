@@ -8,10 +8,10 @@ function canvasBlob(canvas:HTMLCanvasElement,mimeType:string,quality:number){
  return new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?.size&&blob.type===mimeType?resolve(blob):reject(Error('Could not encode '+mimeType+' at this resolution.')),mimeType,quality/100))
 }
 
-export async function encodeImageCanvas(canvas:HTMLCanvasElement,format:ImageFormat,quality=90){
+export async function encodeImageCanvas(canvas:HTMLCanvasElement,format:ImageFormat,quality=90,optimize=true){
  const mimeType=mimeTypes[format]
  const original=await canvasBlob(canvas,mimeType,quality)
- if(original.size<10*1024*1024)return original
+ if(!optimize||original.size<10*1024*1024)return original
  if(format==='PNG'){
   const optimized=await optimisePng(await original.arrayBuffer(),{level:3,optimiseAlpha:false})
   return optimized.byteLength<original.size?new Blob([optimized],{type:mimeType}):original

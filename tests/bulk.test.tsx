@@ -57,6 +57,7 @@ it('renders artwork through the PSD adapter in the Bulk Generator preview',async
   const request=vi.mocked(renderer.render).mock.calls[0][0]
   expect(request.config.targetIds).toEqual([targetId])
   expect(request.config.artwork?.name).toBe(art.name)
+  expect(request.optimizeOutput).toBe(false)
  }finally{
   localStorage.removeItem('mockoo.bulk.v1')
   URL.createObjectURL=createObjectURL

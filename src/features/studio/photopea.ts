@@ -79,9 +79,9 @@ function canvas(width:number,height:number){
  ctx.imageSmoothingQuality='high'
  return ctx
 }
-function encode(ctx:CanvasRenderingContext2D,mime='image/png',quality=1){
+function encode(ctx:CanvasRenderingContext2D,mime='image/png',quality=1,optimize=true){
  const format=mime==='image/jpeg'?'JPEG':mime==='image/webp'?'WebP':'PNG'
- return encodeImageCanvas(ctx.canvas,format,quality*100)
+ return encodeImageCanvas(ctx.canvas,format,quality*100,optimize)
 }
 async function artboard(art:HTMLImageElement,w:number,h:number,p:Placement){
  const ctx=canvas(w,h),sx=w/art.naturalWidth,sy=h/art.naturalHeight
@@ -93,7 +93,7 @@ async function artboard(art:HTMLImageElement,w:number,h:number,p:Placement){
  ctx.translate((w-width)*x+width/2+p.x*w/100,(h-height)*y+height/2+p.y*h/100)
  ctx.rotate(p.rotation*Math.PI/180)
  ctx.drawImage(art,-width/2,-height/2,width,height)
- return (await encode(ctx)).arrayBuffer()
+ return (await encode(ctx,'image/png',1,false)).arrayBuffer()
 }
 export const photopea:PsdRenderer={
  // This adapter needs no account. Each job negotiates a fresh iframe session.
@@ -110,7 +110,7 @@ export const photopea:PsdRenderer={
  doc.originalPreviewUrl=ctx.canvas.toDataURL('image/webp',.9)
  return doc
  })},
- async render({source,config},progress,signal){
+ async render({source,config,optimizeOutput=true},progress,signal){
  progress({stage:'opening',percent:0})
  return withEditor(source,signal,async editor=>{
  progress({stage:'detecting',percent:12})
@@ -164,7 +164,7 @@ export const photopea:PsdRenderer={
  if(format==='JPEG'){ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height)}
  ctx.drawImage(bitmap,0,0,width,height);bitmap.close()
  const mimeType='image/'+format.toLowerCase()
- const image=await encode(ctx,mimeType,quality/100)
+ const image=await encode(ctx,mimeType,quality/100,optimizeOutput)
  const decoded=await createImageBitmap(image)
  const valid=decoded.width===width&&decoded.height===height;decoded.close()
  if(!valid)throw Error('Output dimensions differ from the requested resolution.')

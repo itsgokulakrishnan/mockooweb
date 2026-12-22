@@ -100,6 +100,21 @@ describe('Template Studio workflow',()=>{
   await user.click(screen.getByRole('button',{name:'Template'}))
   expect((screen.getByLabelText('PSD background image layer') as HTMLSelectElement).value).toBe('1')
  });
+ it('skips large-file optimization during Template Studio test renders',async()=>{
+  const document:StudioDocument={source:'photopea',layers:[{id:'0',name:'Poster Art',kind:'smart-object',visible:true,editableVisibility:true,bounds:{x:20,y:20,width:60,height:60},contentSize:{width:400,height:500}}]}
+  const template={...sampleTemplates[0],id:'uploaded',name:'Uploaded PSD',sample:false,scene:null,detection:'complete' as const,smartObjectCount:1,studioDocument:document,smartObjects:[{id:'0',name:'Poster Art',layerPath:['0'],width:400,height:500,replacementMode:'fill' as const}]}
+  const config=initialConfig(template);config.targetIds=['0'];config.placements['0']={fit:'Cover',x:0,y:0,scale:100,rotation:0};config.artwork={name:'art.png',dataUrl:'data:image/png;base64,AA==',width:1,height:1};template.studioConfig=config
+  await templateRepository.add(template,new Blob(['source']))
+  const renderer:PsdRenderer={connected:true,inspect:vi.fn(),render:vi.fn(async()=>({image:new Blob(['render'],{type:'image/png'}),mimeType:'image/png',configFingerprint:'',warnings:[]}))}
+  const original=globalThis.createImageBitmap
+  vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:1,height:1,close:vi.fn()})))
+  try{
+   const {user}=await setup('uploaded',renderer)
+   await user.click(screen.getByRole('button',{name:'Test Render'}))
+   await waitFor(()=>expect(renderer.render).toHaveBeenCalledTimes(1))
+   expect(vi.mocked(renderer.render).mock.calls[0][0].optimizeOutput).toBe(false)
+  }finally{vi.stubGlobal('createImageBitmap',original)}
+ });
 });
 describe('Configuration and rendering boundaries',()=>{
  it('keeps the original PSD composition dimensions while calculating background-only aspect presets',()=>{

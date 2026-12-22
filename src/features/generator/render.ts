@@ -19,7 +19,7 @@ export async function blobDataUrl(blob:Blob){
  for(let offset=0;offset<bytes.length;offset+=16384)binary+=String.fromCharCode(...bytes.subarray(offset,offset+16384));
  return `data:${blob.type||'application/octet-stream'};base64,${btoa(binary)}`;
 }
-export async function renderMockup(request:{artwork:Artwork;template:LibraryTemplate;config:StudioConfig;settings:ExportSettings;batchId:string;index:number},renderer:PsdRenderer,onProgress:(p:RenderProgress)=>void,signal:AbortSignal):Promise<GeneratedMockup>{
+export async function renderMockup(request:{artwork:Artwork;template:LibraryTemplate;config:StudioConfig;settings:ExportSettings;batchId:string;index:number;optimizeOutput?:boolean},renderer:PsdRenderer,onProgress:(p:RenderProgress)=>void,signal:AbortSignal):Promise<GeneratedMockup>{
  if(!renderer.connected)throw new Error('Photopea is not connected. No PSD render was performed. Connect the rendering adapter, then retry.');
  const {artwork,template,settings}=request;const exportErrors=validateExport(settings);if(exportErrors.length)throw new Error(exportErrors.join(' '));
  if(template.sample)throw new Error('This is a sample scene without an original PSD. Choose a configured, uploaded template.');
@@ -36,7 +36,7 @@ export async function renderMockup(request:{artwork:Artwork;template:LibraryTemp
  let rendered
  for(let attempt=0;;attempt++){
   signal.throwIfAborted()
-  try{rendered=await renderer.render({source:source.file!,config,preserveOriginalDocument:true},onProgress,signal);break}
+  try{rendered=await renderer.render({source:source.file!,config,preserveOriginalDocument:true,optimizeOutput:request.optimizeOutput??true},onProgress,signal);break}
   catch(e){if(attempt>=retries||!(e instanceof Error)||!['NetworkError','TimeoutError'].includes(e.name))throw e}
  }
  signal.throwIfAborted();

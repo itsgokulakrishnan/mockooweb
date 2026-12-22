@@ -4,7 +4,7 @@ export type RenderResult={image:Blob;mimeType:string;configFingerprint:string;wa
 export interface PsdRenderer {
  readonly connected:boolean;readonly capacity?:number;
  inspect(source:Blob,signal:AbortSignal):Promise<StudioDocument>;
- render(request:{source:Blob;config:StudioConfig;preserveOriginalDocument:true},onProgress:(progress:RenderProgress)=>void,signal:AbortSignal):Promise<RenderResult>;
+ render(request:{source:Blob;config:StudioConfig;preserveOriginalDocument:true;optimizeOutput?:boolean},onProgress:(progress:RenderProgress)=>void,signal:AbortSignal):Promise<RenderResult>;
 }
 export class RenderingUnavailableError extends Error {constructor(){super('Photopea rendering is not connected. Your configuration is saved locally; no PSD has been rendered.');this.name='RenderingUnavailableError'}}
 export const offlineRenderer:PsdRenderer={connected:false,async inspect(){throw new RenderingUnavailableError()},async render(){throw new RenderingUnavailableError()}};
