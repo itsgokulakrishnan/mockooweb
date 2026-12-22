@@ -11,18 +11,23 @@ const notice=vi.fn(),dirty=vi.fn(),back=vi.fn();
 beforeEach(async()=>{await templateRepository.list();for(const t of sampleTemplates)await templateRepository.add(t);notice.mockReset();dirty.mockReset();back.mockReset()});
 async function setup(id='sample-3',renderer:PsdRenderer=photopeaRenderer) {const user=userEvent.setup({applyAccept:false});const mounted=render(<TemplateStudio renderer={renderer} templateId={id} onBack={back} onNotice={notice} onDirtyChange={dirty}/>);await screen.findByRole('heading',{name:id==='sample-3'?'A space to create':'Uploaded PSD'});return {user,...mounted}}
 describe('Template Studio workflow',()=>{
- it('shows the original PSD until artwork is provided, then previews its placement',async()=>{
+ it('keeps PSD artwork out of the flat layout overlay and shows the actual render in Compare',async()=>{
   const template=sampleTemplates[0],document:StudioDocument={source:'photopea',originalPreviewUrl:'data:image/png;base64,AA==',layers:[{id:'frame-art',name:'Poster Art',kind:'smart-object',visible:true,editableVisibility:true,bounds:{x:20,y:20,width:40,height:50}}]}
   const config={...initialConfig(template),targetIds:['frame-art']}
   const view=render(<StudioPreview template={template} document={document} config={config} resultUrl={null} onSelect={vi.fn()} onError={vi.fn()}/>)
   expect(screen.getByAltText('Original PSD composite')).toBeTruthy()
   view.rerender(<StudioPreview template={template} document={document} config={{...config,artwork:{name:'art.png',dataUrl:'data:image/png;base64,AA==',width:1,height:1}}} resultUrl={null} onSelect={vi.fn()} onError={vi.fn()}/>)
-  expect(await screen.findByAltText('Sample artwork placement')).toBeTruthy()
+  expect(screen.getByAltText('Original PSD composite')).toBeTruthy()
+  expect(screen.queryByAltText('Sample artwork placement')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Layout preview'}))
   const slot=view.container.querySelector('.psd-artwork-slot') as HTMLElement
   expect(slot.style.borderStyle).toBe('none')
   expect(slot.style.borderWidth).toBe('0px')
   expect(slot.style.boxShadow).toBe('none')
   expect(slot.querySelector('.slot-placeholder')).toBeNull()
+  expect(screen.getByText('Test Render places artwork in the PSD frame')).toBeTruthy()
+  view.rerender(<StudioPreview template={template} document={document} config={{...config,artwork:{name:'art.png',dataUrl:'data:image/png;base64,AA==',width:1,height:1}}} resultUrl="blob:rendered" onSelect={vi.fn()} onError={vi.fn()}/>)
+  expect(await screen.findByAltText('Actual generated PSD mockup')).toBeTruthy()
  });
  it('applies placement to multiple selected objects and restores a saved draft',async()=>{
   const {user,unmount}=await setup();await user.click(screen.getByLabelText('Replace Your artwork 01'));await user.click(screen.getByLabelText('Replace Your artwork 02'));
