@@ -16,10 +16,10 @@ class TestWorker{
 }
 beforeEach(()=>{requests.length=0;bitmap.close.mockClear();vi.stubGlobal('Worker',TestWorker);vi.stubGlobal('createImageBitmap',vi.fn(async()=>bitmap))})
 
-function largeCanvas(mimeType:string){
+function largeCanvas(mimeType:string,size=10*1024*1024+1){
  const canvas=document.createElement('canvas')
  canvas.width=10;canvas.height=10
- Object.defineProperty(canvas,'toBlob',{value:(callback:(blob:Blob|null)=>void)=>callback(new Blob([new Uint8Array(10*1024*1024+1)],{type:mimeType}))})
+ Object.defineProperty(canvas,'toBlob',{value:(callback:(blob:Blob|null)=>void)=>callback(new Blob([new Uint8Array(size)],{type:mimeType}))})
  return canvas
 }
 
@@ -37,6 +37,20 @@ it('encodes large JPEGs from original canvas pixels at the selected quality',asy
  expect(output.size).toBe(2048)
  expect(requests).toEqual([{format:'JPEG',quality:92,image:bitmap}])
  expect(createImageBitmap).toHaveBeenCalledWith(canvas)
+})
+
+it('optimizes single-render JPEGs above 1 MB',async()=>{
+ const canvas=largeCanvas('image/jpeg',1024*1024+1)
+ const output=await encodeImageCanvas(canvas,'JPEG',90)
+ expect(output.size).toBe(2048)
+ expect(requests.map(({format,quality})=>({format,quality}))).toEqual([{format:'JPEG',quality:90}])
+ expect(createImageBitmap).toHaveBeenCalledWith(canvas)
+})
+
+it('losslessly optimizes PNGs above 1 MB',async()=>{
+ const output=await encodeImageCanvas(largeCanvas('image/png',1024*1024+1),'PNG')
+ expect(output.type).toBe('image/png')
+ expect(requests.map(({format,quality})=>({format,quality}))).toEqual([{format:'PNG',quality:90}])
 })
 
 it('does not silently convert large WebP files to another format',async()=>{

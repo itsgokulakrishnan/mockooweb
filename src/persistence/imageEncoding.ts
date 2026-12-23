@@ -50,7 +50,7 @@ function optimizeInWorker(image:Blob|ImageBitmap,format:ImageFormat,quality:numb
 export async function encodeImageCanvas(canvas:HTMLCanvasElement,format:ImageFormat,quality=90,optimize=true){
  const mimeType=mimeTypes[format]
  const original=await canvasBlob(canvas,mimeType,quality)
- if(!optimize||original.size<10*1024*1024||format==='WebP')return original
+ if(!optimize||original.size<1024*1024||format==='WebP')return original
  const input=format==='JPEG'?await createImageBitmap(canvas):original
  const buffer=await optimizeInWorker(input,format,quality)
  return buffer.byteLength<original.size?new Blob([buffer],{type:mimeType}):original
