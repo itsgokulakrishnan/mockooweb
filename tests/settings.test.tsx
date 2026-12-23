@@ -50,7 +50,16 @@ it('removes cached previews while retaining original image bytes',async()=>{
 it('clears cached previews without deleting configured PSD templates or source files',async()=>{
  const base=sampleTemplates[0],config=initialConfig(base)
  const template={...base,id:'cache-retention-psd',name:'Configured PSD',sample:false,fileSize:10,studioConfig:config}
- await templateRepository.add(template,new Blob(['PSD source']))
+ const storageDescriptor=Object.getOwnPropertyDescriptor(navigator,'storage')
+ const persist=vi.fn(async()=>true)
+ Object.defineProperty(navigator,'storage',{configurable:true,value:{persisted:async()=>false,persist}})
+ try{
+  expect(await templateRepository.add(template,new Blob(['PSD source']))).toBe(true)
+  expect(persist).toHaveBeenCalledOnce()
+ }finally{
+  if(storageDescriptor)Object.defineProperty(navigator,'storage',storageDescriptor)
+  else delete (navigator as Navigator&{storage?:StorageManager}).storage
+ }
  const artwork=(await art.list()).artworks[0]
  await art.put({artwork:{...artwork,id:'cache-retention-art',hash:'cache-retention-art',updatedAt:new Date().toISOString(),sample:false},original:new Blob(['original']),preview:new Blob(['preview'],{type:'image/webp'})})
  render(<Storage/>)

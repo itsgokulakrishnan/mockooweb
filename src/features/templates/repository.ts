@@ -33,6 +33,15 @@ async function localEntry(id:string):Promise<StoredTemplate|undefined>{
  const tx=(await db()).transaction('templates','readonly');
  return result<StoredTemplate|undefined>(tx.objectStore('templates').get(id));
 }
+async function requestPersistentStorage(){
+ if(typeof navigator==='undefined')return false
+ const storage=navigator.storage
+ if(!storage?.persist)return false
+ try{
+  if(storage.persisted&&await storage.persisted())return true
+  return await storage.persist()
+ }catch{return false}
+}
 // Local persistence adapter. Replace with authenticated object storage and template APIs.
 export const legacy = {
  async get(id:string):Promise<StoredTemplate|undefined> {
@@ -46,6 +55,7 @@ export const legacy = {
   return (await localEntry(id))?.file;
  },
  async list(): Promise<LibraryTemplate[]> {
+  await requestPersistentStorage();
   const database = await db();
   const tx = database.transaction(['templates','meta'], 'readwrite');
   const completion = done(tx);
@@ -58,21 +68,31 @@ export const legacy = {
   await completion;
   return entries.map(entry => entry.template).filter(template=>!template.imageScene);
  },
- async add(template: LibraryTemplate, file?: Blob) {
+ async add(template: LibraryTemplate, file?: Blob):Promise<boolean> {
+  const persistent=await requestPersistentStorage()
   const tx = (await db()).transaction('templates', 'readwrite');
   const completion = done(tx);
   tx.objectStore('templates').put({template, file});
   await completion;
+  const stored=await localEntry(template.id)
+  if(!stored||stored.template.updatedAt!==template.updatedAt||stored.file?.size!==file?.size)throw new Error('The template was not verified after saving. Please retry the import.')
+  return persistent
  },
  async update(templates: LibraryTemplate[]) {
   const tx = (await db()).transaction('templates', 'readwrite');
   const completion = done(tx);
+  const fileSizes=new Map<string,number|undefined>();
   await Promise.all(templates.map(async template => {
    const existing = await result<StoredTemplate | undefined>(tx.objectStore('templates').get(template.id));
    if (!existing) throw new Error('This template no longer exists. Return to the library.');
+   fileSizes.set(template.id,existing.file?.size);
    tx.objectStore('templates').put({...existing, template});
   }));
   await completion;
+  for(const template of templates){
+   const stored=await localEntry(template.id);
+   if(!stored||JSON.stringify(stored.template)!==JSON.stringify(template)||stored.file?.size!==fileSizes.get(template.id))throw new Error('The template configuration was not verified after saving. Please retry.')
+  }
  },
  async duplicate(templates: LibraryTemplate[]) {
   const tx = (await db()).transaction('templates', 'readwrite');
